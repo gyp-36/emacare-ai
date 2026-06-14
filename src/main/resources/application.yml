@@ -1,0 +1,53 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: emocare-ai
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/emocare
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+    driver-class-name: org.postgresql.Driver
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+  ai:
+    openai:
+      # 【强制】密钥通过环境变量配置，禁止硬编码
+      api-key: ${DEEPSEEK_API_KEY}
+      base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+
+# 【新增】AI 服务密钥配置（禁止硬编码）
+ai:
+  deepseek:
+    api-key: ${DEEPSEEK_API_KEY}
+    model: ${DEEPSEEK_MODEL:deepseek-chat}
+  iflytek:
+    app-id: ${IFLYTEK_APP_ID}
+    api-key: ${IFLYTEK_API_KEY}
+    api-secret: ${IFLYTEK_API_SECRET}
+  tencent:
+    secret-id: ${TENCENT_SECRET_ID}
+    secret-key: ${TENCENT_SECRET_KEY}
+    app-id: ${TENCENT_APP_ID}
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-aliases-package: com.emocare.ai.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+jwt:
+  # 【强制】密钥通过环境变量配置，禁止硬编码
+  secret: ${JWT_SECRET}
+  expiration: ${JWT_EXPIRATION:86400000}
+
+logging:
+  level:
+    com.emocare.ai: DEBUG
