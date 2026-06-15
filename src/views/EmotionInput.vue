@@ -45,8 +45,49 @@
 
           <div class="input-actions">
             <div class="attachment-btns">
-              <el-button size="small">📷 添加图片</el-button>
-              <el-button size="small">🎤 添加语音</el-button>
+              <!-- 图片预览 -->
+              <div v-if="imageList.length" class="image-preview">
+                <div v-for="(img, index) in imageList" :key="index" class="image-item">
+                  <img :src="img.url" :alt="img.name" />
+                  <el-button link class="remove-btn" @click="removeImage(index)">×</el-button>
+                </div>
+              </div>
+
+              <!-- 语音预览 -->
+              <div v-if="audioUrl" class="audio-preview">
+                <div class="audio-player">
+                  <span class="audio-icon">🎤</span>
+                  <audio :src="audioUrl" controls />
+                  <el-button link @click="handleAudioRemove">×</el-button>
+                </div>
+              </div>
+
+              <!-- 图片上传按钮 -->
+              <el-upload
+                ref="imageUploadRef"
+                :auto-upload="false"
+                :limit="3"
+                accept="image/*"
+                multiple
+                :on-change="handleImageChange"
+                :on-remove="handleImageRemove"
+                :show-file-list="false"
+              >
+                <el-button size="small">📷 添加图片{{ imageList.length > 0 ? ` (${imageList.length}/3)` : '' }}</el-button>
+              </el-upload>
+
+              <!-- 语音上传按钮 -->
+              <el-upload
+                ref="audioUploadRef"
+                :auto-upload="false"
+                :limit="1"
+                accept="audio/*"
+                :on-change="handleAudioChange"
+                :on-remove="handleAudioRemove"
+                :show-file-list="false"
+              >
+                <el-button size="small">🎤 添加语音{{ audioUrl ? ' ✓' : '' }}</el-button>
+              </el-upload>
             </div>
 
             <el-button
@@ -71,30 +112,105 @@ import { ElMessage } from 'element-plus'
 const emotionStore = useEmotionStore()
 const inputText = ref('')
 const messages = ref([])
+const imageList = ref([])
+const imageUploadRef = ref()
+const audioFile = ref(null)
+const audioUrl = ref('')
+const audioUploadRef = ref()
+
+// 图片上传相关方法
+const handleImageChange = (uploadFile, uploadFiles) => {
+  imageList.value = uploadFiles.map(f => ({
+    url: URL.createObjectURL(f.raw),
+    name: f.name,
+    file: f.raw
+  }))
+}
+
+const handleImageRemove = (file, fileList) => {
+  imageList.value = fileList.map(f => ({
+    url: URL.createObjectURL(f.raw),
+    name: f.name,
+    file: f.raw
+  }))
+}
+
+const removeImage = (index) => {
+  imageList.value.splice(index, 1)
+  // 同步更新 el-upload 的文件列表
+  if (imageUploadRef.value) {
+    const uploadFiles = imageUploadRef.value.uploadFiles || []
+    uploadFiles.splice(index, 1)
+    imageUploadRef.value.uploadFiles = uploadFiles
+  }
+}
+
+const removeAllImages = () => {
+  imageList.value = []
+  if (imageUploadRef.value) {
+    imageUploadRef.value.clearFiles()
+  }
+}
+
+// 语音上传相关方法
+const handleAudioChange = (uploadFile) => {
+  audioFile.value = uploadFile.raw
+  audioUrl.value = URL.createObjectURL(uploadFile.raw)
+}
+
+const handleAudioRemove = () => {
+  audioFile.value = null
+  audioUrl.value = ''
+  if (audioUploadRef.value) {
+    audioUploadRef.value.clearFiles()
+  }
+}
 
 const handleSubmit = async () => {
-  if (!inputText.value.trim()) {
-    ElMessage.warning('请输入内容')
+  if (!inputText.value.trim() && imageList.value.length === 0 && !audioFile.value) {
+    ElMessage.warning('请输入内容或添加图片/语音')
     return
   }
 
-  // 添加用户消息
-  messages.value.push({
+  // 添加用户消息（包含图片信息）
+  const userMessage = {
     type: 'user',
-    content: inputText.value
-  })
+    content: inputText.value,
+    images: imageList.value.map(img => img.url),
+    hasAudio: !!audioFile.value
+  }
+  messages.value.push(userMessage)
 
   const text = inputText.value
   inputText.value = ''
 
   try {
-    const result = await emotionStore.analyzeText(text)
+    // 准备 FormData
+    const formData = new FormData()
+    if (text.trim()) {
+      formData.append('textContent', text)
+    }
+    // 添加图片
+    imageList.value.forEach(img => {
+      formData.append('images', img.file)
+    })
+    // 添加语音
+    if (audioFile.value) {
+      formData.append('voice', audioFile.value)
+    }
+
+    // 调用融合分析 API
+    const result = await emotionStore.fuseAnalyze(formData)
 
     // 添加结果消息
     messages.value.push({
       type: 'bot',
       content: `从你的描述中，我感受到了${result.fusedEmotion || '一些'}的情绪...\n\n置信度：${((result.confidence || 0.8) * 100).toFixed(0)}%`
     })
+
+    // 清空图片和语音
+    removeAllImages()
+    handleAudioRemove()
   } catch (error) {
     ElMessage.error('分析失败，请重试')
     messages.value.push({
@@ -286,7 +402,52 @@ const handleSubmit = async () => {
 
 .attachment-btns {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+  align-items: center;
+}
+
+/* 图片预览样式 */
+.image-preview {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-right: 8px;
+}
+
+.image-item {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid rgba(107, 155, 122, 0.2);
+}
+
+.image-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.image-item .remove-btn {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  padding: 2px 4px;
+  min-height: auto;
+  background: rgba(0, 0, 0, 0.5);
+  color: white;
+  border: none;
+  border-radius: 50%;
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.image-item:hover .remove-btn {
+  opacity: 1;
 }
 
 /* 滚动条样式 */
