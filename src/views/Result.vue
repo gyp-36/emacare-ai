@@ -51,32 +51,11 @@
         </div>
 
         <div class="advice-list">
-          <div class="advice-item">
-            <span class="advice-icon">🌬️</span>
+          <div v-for="(advice, index) in adviceList" :key="index" class="advice-item">
+            <span class="advice-icon">{{ advice.icon }}</span>
             <div class="advice-content">
-              <h3>深呼吸练习</h3>
-              <p>吸气4秒，屏息4秒，呼气4秒，重复3次</p>
-            </div>
-          </div>
-          <div class="advice-item">
-            <span class="advice-icon">📝</span>
-            <div class="advice-content">
-              <h3>情绪日记</h3>
-              <p>记录今天让你感到压力的事情，帮助理清思路</p>
-            </div>
-          </div>
-          <div class="advice-item">
-            <span class="advice-icon">🏃</span>
-            <div class="advice-content">
-              <h3>适度运动</h3>
-              <p>散步15分钟或做些简单的伸展运动</p>
-            </div>
-          </div>
-          <div class="advice-item">
-            <span class="advice-icon">🎵</span>
-            <div class="advice-content">
-              <h3>听音乐放松</h3>
-              <p>选择舒缓的音乐，帮助平复情绪</p>
+              <h3>{{ advice.title }}</h3>
+              <p>{{ advice.desc }}</p>
             </div>
           </div>
         </div>
@@ -90,8 +69,11 @@
         <el-button @click="handleCopy">
           📋 复制内容
         </el-button>
-        <el-button @click="handleFeedback">
+        <el-button @click="handleFeedback(true)">
           ✅ 有帮助
+        </el-button>
+        <el-button @click="handleFeedback(false)">
+          ❌ 意义不大
         </el-button>
       </div>
     </div>
@@ -117,6 +99,20 @@ import EmotionTag from '@/components/EmotionTag.vue'
 const emotionStore = useEmotionStore()
 const result = computed(() => emotionStore.currentResult)
 
+// 默认建议
+const getDefaultAdvice = () => [
+  { icon: '🌬️', title: '深呼吸练习', desc: '吸气4秒，屏息4秒，呼气4秒，重复3次' },
+  { icon: '📝', title: '情绪日记', desc: '记录今天让你感到压力的事情' },
+  { icon: '🏃', title: '适度运动', desc: '散步15分钟或做些简单的伸展' },
+  { icon: '🎵', title: '听音乐放松', desc: '选择舒缓轻柔的音乐' }
+]
+
+// 动态获取疏导建议
+const adviceList = computed(() => {
+  if (!result.value) return getDefaultAdvice()
+  return result.value.adviceList || result.value.comfortContent || getDefaultAdvice()
+})
+
 const getRiskClass = (level) => {
   const map = {
     'LOW': 'risk-low',
@@ -128,15 +124,21 @@ const getRiskClass = (level) => {
 }
 
 const handleCopy = async () => {
-  if (result.value) {
-    const text = `${result.value.fusedEmotion}\n${result.value.comfortText || '感谢你的分享'}`
-    await navigator.clipboard.writeText(text)
-    ElMessage.success('已复制到剪贴板')
-  }
+  if (!result.value) return
+  const content = `
+情绪类型：${result.value.fusedEmotion}
+风险等级：${result.value.riskLevel}
+置信度：${((result.value.confidence || 0.8) * 100).toFixed(0)}%
+${result.value.comfortText || ''}
+  `.trim()
+  await navigator.clipboard.writeText(content)
+  ElMessage.success('已复制到剪贴板')
 }
 
-const handleFeedback = () => {
-  ElMessage.success('感谢您的反馈')
+const handleFeedback = async (helpful = true) => {
+  if (!result.value) return
+  // TODO: 调用反馈API（如果有）
+  ElMessage.success(helpful ? '感谢您的反馈' : '已记录您的反馈')
 }
 </script>
 
