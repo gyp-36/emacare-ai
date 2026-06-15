@@ -1,0 +1,25 @@
+/* EmoCare AI 全局样式 */
+
+:root {
+  /* 设计令牌 */
+  --color-primary: #6B9B7A;
+  --color-secondary: #F5E6D3;
+  --color-accent: #E8A87C;
+  --color-background: #FAFAF8;
+  --radius-card: 16px;
+  --radius-button: 8px;
+  --radius-input: 12px;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  background-color: var(--color-background);
+  color: #333;
+  line-height: 1.6;
+}
