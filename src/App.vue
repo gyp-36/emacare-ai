@@ -1,9 +1,7 @@
 <template>
-  <router-view />
+  <MainLayout />
 </template>
 
-<style>
-#app {
-  min-height: 100vh;
-}
-</style>
+<script setup>
+import MainLayout from './components/MainLayout.vue'
+</script>
