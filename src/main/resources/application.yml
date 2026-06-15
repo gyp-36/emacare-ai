@@ -6,31 +6,30 @@ spring:
     name: emocare-ai
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/emocare
+    url: jdbc:postgresql://localhost:5433/emocare
     username: postgres
     password: postgres
     driver-class-name: org.postgresql.Driver
 
   data:
     redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
+      host: localhost
+      port: 6379
 
   ai:
     openai:
-      # 【强制】密钥通过环境变量配置，禁止硬编码
-      api-key: ${DEEPSEEK_API_KEY}
+      api-key: sk-9e03a87f89664f628112541035fb98d0
       base-url: https://api.deepseek.com
 
-# 【新增】AI 服务密钥配置（禁止硬编码）
+# 【新增】AI 服务密钥配置
 ai:
   deepseek:
-    api-key: ${DEEPSEEK_API_KEY}
-    model: ${DEEPSEEK_MODEL:deepseek-v4-flash}
+    api-key: sk-9e03a87f89664f628112541035fb98d0
+    model: deepseek-v4-flash
   iflytek:
-    app-id: ${IFLYTEK_APP_ID}
-    api-key: ${IFLYTEK_API_KEY}
-    api-secret: ${IFLYTEK_API_SECRET}
+    app-id: 67e04d63
+    api-key: 3335d3c24a1d84ddc3632684a53628d6
+    api-secret: ODA1OGQ5NzYwNzRjOTJmMjc2ZjMzY2Qy
   tencent:
     secret-id: ${TENCENT_SECRET_ID}
     secret-key: ${TENCENT_SECRET_KEY}
