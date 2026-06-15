@@ -465,4 +465,3 @@ const loadMore = () => {
   }
 }
 </style>
-</template>
