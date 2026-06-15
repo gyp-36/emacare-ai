@@ -1,6 +1,6 @@
 <template>
   <span class="emotion-tag" :class="tagClass">
-    {{ tagText }}
+    {{ displayText }}
   </span>
 </template>
 
@@ -12,6 +12,10 @@ const props = defineProps({
     type: String,
     default: 'LOW',
     validator: (value) => ['LOW', 'MEDIUM', 'HIGH', 'CRISIS'].includes(value)
+  },
+  emotion: {
+    type: String,
+    default: ''
   }
 })
 
@@ -19,14 +23,14 @@ const tagClass = computed(() => {
   return `tag-${props.level.toLowerCase()}`
 })
 
-const tagText = computed(() => {
-  const map = {
+const displayText = computed(() => {
+  const levelText = {
     'LOW': '低风险',
-    'MEDIUM': '中风险',
+    'MEDIUM': '中等',
     'HIGH': '高风险',
     'CRISIS': '危机'
   }
-  return map[props.level] || '低风险'
+  return props.emotion ? `${props.emotion} · ${levelText[props.level]}` : levelText[props.level]
 })
 </script>
 
@@ -36,7 +40,7 @@ const tagText = computed(() => {
   align-items: center;
   padding: 4px 12px;
   border-radius: var(--radius-tag);
-  font-size: var(--font-size-small);
+  font-size: var(--font-size-label);
   font-weight: 500;
 }
 
