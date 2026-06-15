@@ -415,6 +415,28 @@ const handleSubmit = async () => {
   margin-right: 8px;
 }
 
+/* 语音预览样式 */
+.audio-preview {
+  margin-right: 8px;
+}
+
+.audio-player {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: rgba(107, 155, 122, 0.1);
+  border-radius: 8px;
+}
+
+.audio-icon {
+  font-size: 20px;
+}
+
+.audio-player audio {
+  height: 32px;
+}
+
 .image-item {
   position: relative;
   width: 60px;
