@@ -188,4 +188,20 @@ const handleLogout = () => {
   border-color: var(--color-accent);
   color: white;
 }
+
+/* 平板端侧边栏 */
+@media (max-width: 1199px) {
+  .sidebar .logo-text,
+  .sidebar .nav-text,
+  .sidebar .user-name {
+    display: none;
+  }
+}
+
+/* 移动端隐藏侧边栏 */
+@media (max-width: 767px) {
+  .sidebar {
+    display: none;
+  }
+}
 </style>

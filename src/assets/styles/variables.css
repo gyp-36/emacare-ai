@@ -43,3 +43,19 @@
   --sidebar-width: 240px;
   --header-height: 64px;
 }
+
+/* 平板端（768-1199px）*/
+@media (max-width: 1199px) {
+  :root {
+    --sidebar-width: 72px;
+    --spacing-page: 24px;
+  }
+}
+
+/* 移动端（<768px）*/
+@media (max-width: 767px) {
+  :root {
+    --sidebar-width: 0px;
+    --header-height: 56px;
+  }
+}
