@@ -71,26 +71,61 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
+import { useUserStore } from '@/stores/user'
+import { userApi } from '@/api/user'
 import { ElMessage } from 'element-plus'
 
-const form = ref({
-  username: '演示用户',
-  email: 'demo@example.com',
-  phone: '13800138000'
+const userStore = useUserStore()
+
+const form = reactive({
+  username: '',
+  email: '',
+  phone: ''
 })
 
-const emergencyForm = ref({
+const emergencyForm = reactive({
   name: '',
   phone: ''
 })
 
-const handleSaveProfile = () => {
-  ElMessage.success('保存成功')
+// 组件挂载时加载用户数据
+onMounted(async () => {
+  await userStore.fetchProfile()
+
+  form.username = userStore.username || ''
+  form.email = userStore.email || ''
+  form.phone = userStore.phone || ''
+
+  emergencyForm.name = userStore.emergencyContact || ''
+  emergencyForm.phone = userStore.emergencyPhone || ''
+})
+
+const handleSaveProfile = async () => {
+  try {
+    await userApi.updateProfile({
+      username: form.username,
+      email: form.email,
+      phone: form.phone
+    })
+    await userStore.fetchProfile()
+    ElMessage.success('保存成功')
+  } catch (error) {
+    ElMessage.error('保存失败')
+  }
 }
 
-const handleSaveEmergency = () => {
-  ElMessage.success('紧急联系人已保存')
+const handleSaveEmergency = async () => {
+  try {
+    await userApi.setEmergencyContact({
+      emergencyContact: emergencyForm.name,
+      emergencyPhone: emergencyForm.phone
+    })
+    await userStore.fetchProfile()
+    ElMessage.success('紧急联系人已保存')
+  } catch (error) {
+    ElMessage.error('保存失败')
+  }
 }
 </script>
 
