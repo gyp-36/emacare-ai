@@ -1,9 +1,9 @@
 package com.emocare.ai.factory;
 
-import com.emocare.ai.adapter.core.DeepSeekAdapter;
 import com.emocare.ai.adapter.core.EmotionAnalyzer;
-import com.emocare.ai.adapter.core.IFlytekAdapter;
-import com.emocare.ai.adapter.core.TencentAdapter;
+import com.emocare.ai.adapter.deepseek.DeepSeekAdapter;
+import com.emocare.ai.adapter.iflytek.IFlytekAdapter;
+import com.emocare.ai.adapter.tencent.TencentAdapter;
 import com.emocare.ai.enums.InputType;
 import org.springframework.stereotype.Component;
 

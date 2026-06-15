@@ -3,8 +3,7 @@ package com.emocare.ai.service;
 import com.emocare.ai.entity.PsychologyKnowledge;
 import com.emocare.ai.mapper.KnowledgeMapper;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.ChatClient;
-import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -17,11 +16,9 @@ import java.util.List;
 public class KnowledgeService {
 
     private final KnowledgeMapper knowledgeMapper;
-    private final ChatClient chatClient;
 
-    public KnowledgeService(KnowledgeMapper knowledgeMapper, ChatClient.Builder builder) {
+    public KnowledgeService(KnowledgeMapper knowledgeMapper) {
         this.knowledgeMapper = knowledgeMapper;
-        this.chatClient = builder.build();
     }
 
     /**
@@ -29,17 +26,14 @@ public class KnowledgeService {
      */
     public String search(String query) {
         try {
-            // 1. 生成查询的 embedding
-            float[] queryEmbedding = generateEmbedding(query);
-
-            // 2. 简单的关键词搜索
+            // 简单的关键词搜索
             List<PsychologyKnowledge> results = knowledgeMapper.searchByKeyword(query);
 
             if (results.isEmpty()) {
                 return "暂无相关知识，请尝试其他关键词。";
             }
 
-            // 3. 构建上下文
+            // 构建上下文
             StringBuilder context = new StringBuilder();
             for (int i = 0; i < Math.min(3, results.size()); i++) {
                 PsychologyKnowledge knowledge = results.get(i);
