@@ -12,8 +12,8 @@ export const emotionApi = {
   getHistory: (params) => api.get('/emotion/history', { params }),
 
   // 获取周报
-  getWeeklyReport: () => api.get('/report/weekly'),
+  getWeeklyReport: () => api.post('/report/weekly'),
 
   // 获取月报
-  getMonthlyReport: () => api.get('/report/monthly')
+  getMonthlyReport: () => api.post('/report/monthly')
 }
