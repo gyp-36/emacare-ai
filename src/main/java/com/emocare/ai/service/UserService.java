@@ -1,7 +1,9 @@
 package com.emocare.ai.service;
 
+import com.emocare.ai.dto.request.EmergencyContactRequest;
 import com.emocare.ai.dto.request.LoginRequest;
 import com.emocare.ai.dto.request.RegisterRequest;
+import com.emocare.ai.dto.request.UpdateProfileRequest;
 import com.emocare.ai.entity.User;
 import com.emocare.ai.mapper.UserMapper;
 import com.emocare.ai.security.JwtTokenProvider;
@@ -63,5 +65,39 @@ public class UserService {
      */
     public User getUserById(Long userId) {
         return userMapper.selectById(userId);
+    }
+
+    /**
+     * 更新用户信息
+     */
+    public User updateProfile(Long userId, UpdateProfileRequest request) {
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw new RuntimeException("用户不存在");
+        }
+        if (request.getEmail() != null) {
+            user.setEmail(request.getEmail());
+        }
+        if (request.getPhone() != null) {
+            user.setPhone(request.getPhone());
+        }
+        userMapper.updateById(user);
+        log.info("用户信息更新成功: userId={}", userId);
+        return user;
+    }
+
+    /**
+     * 设置紧急联系人
+     */
+    public User setEmergencyContact(Long userId, EmergencyContactRequest request) {
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw new RuntimeException("用户不存在");
+        }
+        user.setEmergencyContact(request.getEmergencyContact());
+        user.setEmergencyPhone(request.getEmergencyPhone());
+        userMapper.updateById(user);
+        log.info("紧急联系人设置成功: userId={}", userId);
+        return user;
     }
 }

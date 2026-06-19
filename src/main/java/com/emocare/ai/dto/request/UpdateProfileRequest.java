@@ -1,0 +1,12 @@
+package com.emocare.ai.dto.request;
+
+import lombok.Data;
+
+/**
+ * 更新用户信息请求
+ */
+@Data
+public class UpdateProfileRequest {
+    private String email;
+    private String phone;
+}
