@@ -1,7 +1,3 @@
 <template>
-  <MainLayout />
+  <router-view />
 </template>
-
-<script setup>
-import MainLayout from './components/MainLayout.vue'
-</script>
