@@ -20,7 +20,7 @@ public class AIConfig {
     @Data
     public static class DeepSeekConfig {
         private String apiKey;
-        private String model = "deepseek-chat";
+        private String model = "deepseek-v4-flash";
     }
 
     @Data
