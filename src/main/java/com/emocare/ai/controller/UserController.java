@@ -1,6 +1,5 @@
 package com.emocare.ai.controller;
 
-import com.emocare.ai.dto.request.EmergencyContactRequest;
 import com.emocare.ai.dto.request.LoginRequest;
 import com.emocare.ai.dto.request.RegisterRequest;
 import com.emocare.ai.dto.request.UpdateProfileRequest;
@@ -41,7 +40,7 @@ public class UserController {
     }
 
     @GetMapping("/info")
-    public Result<User> getUserInfo(@RequestParam Long userId) {
+    public Result<User> getUserInfo(@CurrentUser Long userId) {
         User user = userService.getUserById(userId);
         if (user == null) {
             return Result.error(404, "用户不存在");
@@ -51,15 +50,8 @@ public class UserController {
 
     @PutMapping("/profile")
     public Result<User> updateProfile(@CurrentUser Long userId,
-                                       @RequestBody UpdateProfileRequest request) {
+                                     @RequestBody UpdateProfileRequest request) {
         User user = userService.updateProfile(userId, request);
         return Result.success("更新成功", user);
-    }
-
-    @PutMapping("/emergency-contact")
-    public Result<User> setEmergencyContact(@CurrentUser Long userId,
-                                             @Valid @RequestBody EmergencyContactRequest request) {
-        User user = userService.setEmergencyContact(userId, request);
-        return Result.success("紧急联系人设置成功", user);
     }
 }
