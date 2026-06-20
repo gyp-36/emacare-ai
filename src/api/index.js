@@ -8,6 +8,10 @@ const api = axios.create({
 // 请求拦截器
 api.interceptors.request.use(
   (config) => {
+    // register 和 login 不需要 token
+    if (config.url.includes('/user/register') || config.url.includes('/user/login')) {
+      return config
+    }
     const token = localStorage.getItem('token')
     if (token) {
       config.headers.Authorization = `Bearer ${token}`

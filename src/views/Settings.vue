@@ -61,8 +61,8 @@
         </el-form-item>
 
         <el-form-item>
-          <el-button @click="handleSaveEmergency">
-            保存
+          <el-button type="primary" @click="handleSaveProfile">
+            保存全部
           </el-button>
         </el-form-item>
       </el-form>
@@ -104,25 +104,13 @@ onMounted(async () => {
 const handleSaveProfile = async () => {
   try {
     await userApi.updateProfile({
-      username: form.username,
       email: form.email,
-      phone: form.phone
-    })
-    await userStore.fetchProfile()
-    ElMessage.success('保存成功')
-  } catch (error) {
-    ElMessage.error('保存失败')
-  }
-}
-
-const handleSaveEmergency = async () => {
-  try {
-    await userApi.setEmergencyContact({
+      phone: form.phone,
       emergencyContact: emergencyForm.name,
       emergencyPhone: emergencyForm.phone
     })
     await userStore.fetchProfile()
-    ElMessage.success('紧急联系人已保存')
+    ElMessage.success('保存成功')
   } catch (error) {
     ElMessage.error('保存失败')
   }
