@@ -25,3 +25,6 @@ Thumbs.db
 
 # Config with secrets
 config.yaml
+
+# Docs (not tracked in version control)
+/docs/

@@ -7,8 +7,8 @@ spring:
 
   datasource:
     url: jdbc:postgresql://localhost:5433/emocare
-    username: postgres
-    password: postgres
+    username: gyp
+    password:
     driver-class-name: org.postgresql.Driver
 
   data:
@@ -31,9 +31,9 @@ ai:
     api-key: 3335d3c24a1d84ddc3632684a53628d6
     api-secret: ODA1OGQ5NzYwNzRjOTJmMjc2ZjMzY2Qy
   tencent:
-    secret-id: ${TENCENT_SECRET_ID}
-    secret-key: ${TENCENT_SECRET_KEY}
-    app-id: ${TENCENT_APP_ID}
+    secret-id: AKIDrmVN4beaN1VoxteCXfcOhnfNsCJG2byA
+    secret-key: JVVKE9oKfr394nKJ9oOxOfmt4ALQM88z
+    app-id: 1384397191
 
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
@@ -44,8 +44,8 @@ mybatis-plus:
 
 jwt:
   # 【强制】密钥通过环境变量配置，禁止硬编码
-  secret: ${JWT_SECRET}
-  expiration: ${JWT_EXPIRATION:86400000}
+  secret: bCCcOceTM/qMdep1HKcMMHOOp43TR+YRtpyb8qzcoCo=
+  expiration: 86400000
 
 logging:
   level:

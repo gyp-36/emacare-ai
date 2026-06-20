@@ -5,7 +5,7 @@ import com.emocare.ai.chain.EmotionContext;
 import com.emocare.ai.dto.response.Result;
 import com.emocare.ai.entity.EmotionRecord;
 import com.emocare.ai.mapper.EmotionRecordMapper;
-import com.emocare.ai.security.CurrentUser;
+import com.emocare.ai.security.SecurityUtils;
 import com.emocare.ai.service.EmotionService;
 import com.emocare.ai.template.TextComfortGenerator;
 import org.springframework.web.bind.annotation.*;
@@ -34,8 +34,8 @@ public class EmotionController {
     }
 
     @PostMapping("/text")
-    public Result<Map<String, Object>> analyzeText(@RequestBody Map<String, Object> request,
-                                                    @CurrentUser Long userId) {
+    public Result<Map<String, Object>> analyzeText(@RequestBody Map<String, Object> request) {
+        Long userId = SecurityUtils.getCurrentUserId();
         String textContent = (String) request.get("textContent");
         EmotionContext result = emotionService.analyzeText(userId, textContent);
 
@@ -51,8 +51,8 @@ public class EmotionController {
     }
 
     @PostMapping("/fuse")
-    public Result<Map<String, Object>> fuse(@RequestBody Map<String, Object> request,
-                                             @CurrentUser Long userId) {
+    public Result<Map<String, Object>> fuse(@RequestBody Map<String, Object> request) {
+        Long userId = SecurityUtils.getCurrentUserId();
         String textContent = (String) request.get("textContent");
         EmotionContext result = emotionService.fuseAnalyze(userId, textContent, null, null);
 
@@ -68,9 +68,9 @@ public class EmotionController {
     }
 
     @GetMapping("/history")
-    public Result<List<EmotionRecord>> getHistory(@CurrentUser Long userId,
-                                                   @RequestParam(required = false) Integer page,
+    public Result<List<EmotionRecord>> getHistory(@RequestParam(required = false) Integer page,
                                                    @RequestParam(required = false) Integer size) {
+        Long userId = SecurityUtils.getCurrentUserId();
         QueryWrapper<EmotionRecord> queryWrapper = new QueryWrapper<>();
         queryWrapper.eq("user_id", userId)
                     .orderByDesc("create_time");

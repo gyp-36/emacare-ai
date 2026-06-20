@@ -5,6 +5,7 @@ import com.emocare.ai.dto.request.RegisterRequest;
 import com.emocare.ai.dto.request.UpdateProfileRequest;
 import com.emocare.ai.dto.response.Result;
 import com.emocare.ai.entity.User;
+import com.emocare.ai.security.SecurityUtils;
 import com.emocare.ai.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
@@ -40,7 +41,8 @@ public class UserController {
     }
 
     @GetMapping("/info")
-    public Result<User> getUserInfo(@CurrentUser Long userId) {
+    public Result<User> getUserInfo() {
+        Long userId = SecurityUtils.getCurrentUserId();
         User user = userService.getUserById(userId);
         if (user == null) {
             return Result.error(404, "用户不存在");
@@ -49,8 +51,8 @@ public class UserController {
     }
 
     @PutMapping("/profile")
-    public Result<User> updateProfile(@CurrentUser Long userId,
-                                     @RequestBody UpdateProfileRequest request) {
+    public Result<User> updateProfile(@RequestBody UpdateProfileRequest request) {
+        Long userId = SecurityUtils.getCurrentUserId();
         User user = userService.updateProfile(userId, request);
         return Result.success("更新成功", user);
     }
