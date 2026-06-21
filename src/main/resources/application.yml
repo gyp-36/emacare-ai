@@ -6,7 +6,7 @@ spring:
     name: emocare-ai
 
   datasource:
-    url: jdbc:postgresql://localhost:5433/emocare
+    url: jdbc:postgresql://localhost:5432/emocare
     username: gyp
     password:
     driver-class-name: org.postgresql.Driver
