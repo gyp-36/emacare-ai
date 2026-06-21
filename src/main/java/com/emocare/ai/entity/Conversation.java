@@ -5,18 +5,33 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 用户会话实体
+ * 对话会话实体
  */
 @Data
-@TableName("ec_user_session")
-public class UserSession {
-    @TableId(type = IdType.ASSIGN_ID)
+@TableName("ec_conversation")
+public class Conversation {
+
+    @TableId(type = IdType.AUTO)
     private Long id;
 
     private Long userId;
-    private String token;
-    private String refreshToken;
-    private LocalDateTime expiresAt;
+
+    private String title;
+
+    private Integer status;
+
+    private String emotionType;
+
+    private Integer riskLevel;
+
+    private Integer messageCount;
+
+    private LocalDateTime lastMessageTime;
+
+    /**
+     * 会话结束时间
+     */
+    private LocalDateTime endTime;
 
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;

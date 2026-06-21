@@ -16,6 +16,11 @@ public abstract class ComfortGenerator {
     protected String advice;
 
     /**
+     * 知识库内容（知识库命中时使用）
+     */
+    protected String knowledgeContent;
+
+    /**
      * 模板方法：固定算法骨架
      */
     public final void generate() {

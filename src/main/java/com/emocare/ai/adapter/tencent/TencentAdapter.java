@@ -14,13 +14,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class TencentAdapter implements EmotionAnalyzer {
 
-    @Value("${ai.tencent.secret-id:}")
+    @Value("${ai.tencent.secret-id}")
     private String secretId;
 
-    @Value("${ai.tencent.secret-key:}")
+    @Value("${ai.tencent.secret-key}")
     private String secretKey;
 
-    @Value("${ai.tencent.app-id:}")
+    @Value("${ai.tencent.app-id}")
     private String appId;
 
     @Override

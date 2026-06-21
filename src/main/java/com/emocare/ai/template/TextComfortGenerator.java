@@ -38,6 +38,17 @@ public class TextComfortGenerator extends ComfortGenerator {
 
     @Override
     protected String enhanceWithAI(String template, String ragContext) {
+        // 如果知识库已命中，直接使用知识库内容
+        if (knowledgeContent != null && !knowledgeContent.isEmpty()) {
+            return """
+                【疏导文案】
+                %s
+
+                【调节建议】
+                %s
+                """.formatted(knowledgeContent, advice);
+        }
+
         String prompt = """
             你是一个专业的心理疏导师。请根据以下信息生成一段疏导内容：
 

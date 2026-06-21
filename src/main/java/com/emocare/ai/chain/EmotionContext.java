@@ -1,6 +1,7 @@
 package com.emocare.ai.chain;
 
 import com.emocare.ai.adapter.core.EmotionResult;
+import com.emocare.ai.entity.PsychologyKnowledge;
 import com.emocare.ai.enums.RiskLevel;
 import lombok.Data;
 
@@ -10,6 +11,8 @@ import lombok.Data;
 @Data
 public class EmotionContext {
     private Long userId;
+    private Long conversationId;
+
     private String textContent;
     private byte[] voiceData;
     private byte[] faceData;
@@ -21,6 +24,21 @@ public class EmotionContext {
     private String fusedEmotion;
     private double riskScore;
     private RiskLevel riskLevel;
+
+    /**
+     * 分析来源：KNOWLEDGE=知识库, AI=AI分析
+     */
+    private String analysisSource;
+
+    /**
+     * 匹配到的知识库条目
+     */
+    private PsychologyKnowledge matchedKnowledge;
+
+    /**
+     * 关联的消息ID
+     */
+    private Long messageId;
 
     private static final double TEXT_WEIGHT = 0.4;
     private static final double VOICE_WEIGHT = 0.3;

@@ -15,13 +15,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class DeepSeekAdapter implements EmotionAnalyzer {
 
-    @Value("${ai.deepseek.api-key:}")
+    @Value("${ai.deepseek.api-key}")
     private String apiKey;
 
-    @Value("${ai.deepseek.model:deepseek-chat}")
+    @Value("${ai.deepseek.model}")
     private String model;
 
-    @Value("${spring.ai.openai.base-url:https://api.deepseek.com}")
+    @Value("${spring.ai.openai.base-url}")
     private String baseUrl;
 
     @Override

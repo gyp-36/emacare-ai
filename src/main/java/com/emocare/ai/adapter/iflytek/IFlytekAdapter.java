@@ -14,13 +14,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class IFlytekAdapter implements EmotionAnalyzer {
 
-    @Value("${ai.iflytek.app-id:}")
+    @Value("${ai.iflytek.app-id}")
     private String appId;
 
-    @Value("${ai.iflytek.api-key:}")
+    @Value("${ai.iflytek.api-key}")
     private String apiKey;
 
-    @Value("${ai.iflytek.api-secret:}")
+    @Value("${ai.iflytek.api-secret}")
     private String apiSecret;
 
     @Override

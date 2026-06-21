@@ -1,0 +1,60 @@
+package com.emocare.ai.service;
+
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.emocare.ai.entity.Conversation;
+import com.emocare.ai.entity.ConversationMessage;
+import com.emocare.ai.entity.MessageAttachment;
+
+/**
+ * 对话服务接口
+ */
+public interface ConversationService {
+
+    /**
+     * 创建新对话
+     */
+    Conversation createConversation(Long userId, String title);
+
+    /**
+     * 获取用户对话列表（分页）
+     */
+    Page<Conversation> getConversationList(Long userId, int pageNum, int pageSize);
+
+    /**
+     * 获取对话详情
+     */
+    Conversation getConversation(Long conversationId, Long userId);
+
+    /**
+     * 更新对话状态
+     */
+    Conversation updateConversationStatus(Long conversationId, Long userId, Integer status);
+
+    /**
+     * 删除对话（软删除）
+     */
+    boolean deleteConversation(Long conversationId, Long userId);
+
+    /**
+     * 发送消息
+     */
+    ConversationMessage sendMessage(Long conversationId, Long userId, Integer role,
+                                   Integer contentType, String textContent,
+                                   String emotionType, Double emotionConfidence, Integer riskLevel);
+
+    /**
+     * 获取对话消息列表
+     */
+    Page<ConversationMessage> getMessageList(Long conversationId, Long userId, int pageNum, int pageSize);
+
+    /**
+     * 添加消息附件
+     */
+    MessageAttachment addAttachment(Long messageId, Long userId, Integer fileType,
+                                   String fileUrl, String fileName, Long fileSize, Integer duration);
+
+    /**
+     * 获取消息附件列表
+     */
+    java.util.List<MessageAttachment> getAttachmentList(Long messageId);
+}
