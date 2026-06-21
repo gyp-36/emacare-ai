@@ -18,12 +18,12 @@ public interface UserMapper extends BaseMapper<User> {
      */
     @Select("SELECT id, username, password, email, phone, " +
             "emergency_contact, emergency_phone, create_time, update_time " +
-            "FROM \"user\" WHERE username = #{username} AND is_deleted = 0")
+            "FROM \"ec_user\" WHERE username = #{username} AND is_deleted = 0")
     User selectByUsername(@Param("username") String username);
 
     /**
      * 检查用户名是否存在（只查询计数字段）
      */
-    @Select("SELECT COUNT(1) FROM \"user\" WHERE username = #{username} AND is_deleted = 0")
+    @Select("SELECT COUNT(1) FROM \"ec_user\" WHERE username = #{username} AND is_deleted = 0")
     boolean existsByUsername(@Param("username") String username);
 }
