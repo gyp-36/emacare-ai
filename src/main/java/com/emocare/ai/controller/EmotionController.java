@@ -68,7 +68,7 @@ public class EmotionController {
     }
 
     @GetMapping("/history")
-    public Result<List<EmotionRecord>> getHistory(@RequestParam(required = false) Integer page,
+    public Result<Map<String, Object>> getHistory(@RequestParam(required = false) Integer page,
                                                    @RequestParam(required = false) Integer size) {
         Long userId = SecurityUtils.getCurrentUserId();
         QueryWrapper<EmotionRecord> queryWrapper = new QueryWrapper<>();
@@ -81,7 +81,7 @@ public class EmotionController {
         List<EmotionRecord> records = recordMapper.selectList(queryWrapper);
         int start = (pageNum - 1) * pageSize;
         int end = Math.min(start + pageSize, records.size());
-        List<EmotionRecord> pagedRecords = records.subList(start, Math.min(start, records.size()) < records.size() ? end : start);
+        List<EmotionRecord> pagedRecords = records.subList(start, end);
 
         Map<String, Object> data = new HashMap<>();
         data.put("records", pagedRecords);
