@@ -44,7 +44,7 @@ const router = useRouter()
 const route = useRoute()
 
 const menuItems = [
-  { path: '/', label: '情绪输入', icon: '📝' },
+  { path: '/', label: '情绪输入', icon: '💬' },
   { path: '/result', label: '分析结果', icon: '📊' },
   { path: '/history', label: '历史记录', icon: '📜' },
   { path: '/settings', label: '个人设置', icon: '⚙️' }
@@ -72,8 +72,8 @@ const handleLogout = () => {
   display: flex;
   flex-direction: column;
   border-right: 1px solid var(--color-border);
-  position: fixed;
-  left: 0;
+  flex-shrink: 0;
+  position: sticky;
   top: 0;
 }
 

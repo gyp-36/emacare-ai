@@ -39,7 +39,7 @@ const routes = [
     component: () => import('@/views/Register.vue')
   },
 
-  // 受保护路由（嵌套在 MainLayout 内）
+  // 受保护路由（使用 Sidebar 导航）
   {
     path: '/',
     component: () => import('@/components/MainLayout.vue'),
@@ -47,7 +47,7 @@ const routes = [
       {
         path: '',
         name: 'EmotionInput',
-        component: () => import('@/views/EmotionInput.vue')
+        component: () => import('@/views/ChatHome.vue')
       },
       {
         path: 'result',
