@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("ec_comfort_template")
 public class ComfortTemplate {
-    @TableId(type = IdType.AUTO)
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
 
     private Integer type;

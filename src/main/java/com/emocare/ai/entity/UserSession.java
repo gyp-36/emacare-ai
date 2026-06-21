@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("ec_user_session")
 public class UserSession {
-    @TableId(type = IdType.AUTO)
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
 
     private Long userId;

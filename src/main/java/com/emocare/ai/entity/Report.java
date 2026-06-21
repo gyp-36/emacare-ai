@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("ec_report")
 public class Report {
-    @TableId(type = IdType.AUTO)
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
 
     private Long userId;
