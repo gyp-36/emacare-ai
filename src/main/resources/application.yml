@@ -26,6 +26,7 @@ ai:
   deepseek:
     api-key: sk-9e03a87f89664f628112541035fb98d0
     model: deepseek-v4-flash
+    match-threshold: 0.75  # 知识库匹配阈值，相似度 >= 此值时返回知识库答案
   iflytek:
     app-id: 67e04d63
     api-key: 3335d3c24a1d84ddc3632684a53628d6
@@ -53,8 +54,8 @@ logging:
 
 # MinIO 对象存储配置
 minio:
-  endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+  endpoint: http://localhost:9000
   access-key: ${MINIO_ACCESS_KEY}
   secret-key: ${MINIO_SECRET_KEY}
-  bucket: ${MINIO_BUCKET:emocare}
-  secure: ${MINIO_SECURE:false}
+  bucket: emocare
+  secure: false

@@ -14,5 +14,5 @@ import org.springframework.context.annotation.Configuration;
 public class JwtConfig {
 
     private String secret;
-    private long expiration = 86400000;
+    private long expiration;
 }
