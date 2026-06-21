@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
  * 疏导模板实体
  */
 @Data
-@TableName("comfort_template")
+@TableName("ec_comfort_template")
 public class ComfortTemplate {
     @TableId(type = IdType.AUTO)
     private Long id;

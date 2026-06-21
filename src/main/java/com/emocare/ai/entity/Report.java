@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
  * 心理健康报告实体
  */
 @Data
-@TableName("report")
+@TableName("ec_report")
 public class Report {
     @TableId(type = IdType.AUTO)
     private Long id;

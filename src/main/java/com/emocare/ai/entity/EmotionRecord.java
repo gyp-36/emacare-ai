@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
  * 情绪记录实体
  */
 @Data
-@TableName("emotion_record")
+@TableName("ec_emotion_record")
 public class EmotionRecord {
     @TableId(type = IdType.AUTO)
     private Long id;

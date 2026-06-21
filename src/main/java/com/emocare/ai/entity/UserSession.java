@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
  * 用户会话实体
  */
 @Data
-@TableName("user_session")
+@TableName("ec_user_session")
 public class UserSession {
     @TableId(type = IdType.AUTO)
     private Long id;

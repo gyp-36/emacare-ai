@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
  * 心理学知识库实体
  */
 @Data
-@TableName("psychology_knowledge")
+@TableName("ec_psychology_knowledge")
 public class PsychologyKnowledge {
     @TableId(type = IdType.AUTO)
     private Long id;
