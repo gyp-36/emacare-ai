@@ -4,6 +4,8 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 /**
  * 统一响应结果
  * 【强制】所有 API 必须返回此格式
@@ -15,20 +17,44 @@ public class Result<T> {
     private int code;
     private String message;
     private T data;
+    private Long page;   // 当前页码
+    private Long size;   // 每页大小
+    private Long total;  // 总记录数
 
     public static <T> Result<T> success(T data) {
-        return new Result<>(200, "success", data);
+        return new Result<>(200, "success", data, null, null, null);
     }
 
     public static <T> Result<T> success(String message, T data) {
-        return new Result<>(200, message, data);
+        return new Result<>(200, message, data, null, null, null);
     }
 
     public static <T> Result<T> error(String message) {
-        return new Result<>(500, message, null);
+        return new Result<>(500, message, null, null, null, null);
     }
 
     public static <T> Result<T> error(int code, String message) {
-        return new Result<>(code, message, null);
+        return new Result<>(code, message, null, null, null, null);
+    }
+
+    /**
+     * 返回分页数据
+     */
+    public static <T> Result<List<T>> page(long page, long size, long total, List<T> records) {
+        return new Result<>(200, "success", records, page, size, total);
+    }
+
+    /**
+     * 返回分页数据（通用）
+     */
+    public static <T> Result<T> page(long page, long size, long total, T data) {
+        return new Result<>(200, "success", data, page, size, total);
+    }
+
+    /**
+     * 返回 PageVO 分页数据
+     */
+    public static <T> Result<PageVO<T>> pageVO(PageVO<T> pageVO) {
+        return new Result<>(200, "success", pageVO, pageVO.getPage(), pageVO.getSize(), pageVO.getTotal());
     }
 }

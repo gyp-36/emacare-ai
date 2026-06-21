@@ -32,7 +32,52 @@ CREATE TABLE IF NOT EXISTS ec_user_session (
 CREATE INDEX IF NOT EXISTS idx_ec_user_session_user_id ON ec_user_session(user_id);
 CREATE INDEX IF NOT EXISTS idx_ec_user_session_token ON ec_user_session(token);
 
--- 3. 情绪记录表
+-- 3. 对话会话表
+CREATE TABLE IF NOT EXISTS ec_conversation (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    title VARCHAR(200),
+    status SMALLINT DEFAULT 1,
+    emotion_type VARCHAR(50),
+    risk_level SMALLINT,
+    message_count INT DEFAULT 0,
+    last_message_time TIMESTAMP,
+    end_time TIMESTAMP,
+    create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    is_deleted SMALLINT DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_ec_conversation_user_id ON ec_conversation(user_id);
+CREATE INDEX IF NOT EXISTS idx_ec_conversation_user_status ON ec_conversation(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_ec_conversation_create_time ON ec_conversation(create_time DESC);
+CREATE INDEX IF NOT EXISTS idx_ec_conversation_end_time ON ec_conversation(end_time);
+CREATE INDEX IF NOT EXISTS idx_ec_conversation_status_time ON ec_conversation(status, end_time);
+
+COMMENT ON COLUMN ec_conversation.end_time IS '会话结束时间';
+
+-- 4. 对话消息表
+CREATE TABLE IF NOT EXISTS ec_conversation_message (
+    id BIGSERIAL PRIMARY KEY,
+    conversation_id BIGINT NOT NULL,
+    user_id BIGINT NOT NULL,
+    role SMALLINT NOT NULL,
+    content_type SMALLINT NOT NULL,
+    text_content TEXT,
+    emotion_type VARCHAR(50),
+    emotion_confidence DECIMAL(5,4),
+    risk_level SMALLINT,
+    analysis_source VARCHAR(20) DEFAULT 'AI',
+    create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    is_deleted SMALLINT DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_ec_conversation_message_conv_id ON ec_conversation_message(conversation_id);
+CREATE INDEX IF NOT EXISTS idx_ec_conversation_message_user_id ON ec_conversation_message(user_id);
+CREATE INDEX IF NOT EXISTS idx_ec_conversation_message_create_time ON ec_conversation_message(create_time ASC);
+CREATE INDEX IF NOT EXISTS idx_conversation_message_analysis_source ON ec_conversation_message(analysis_source);
+
+COMMENT ON COLUMN ec_conversation_message.analysis_source IS '分析来源：KNOWLEDGE=知识库, AI=AI分析';
+
+-- 6. 情绪记录表
 CREATE TABLE IF NOT EXISTS ec_emotion_record (
     id BIGSERIAL PRIMARY KEY,
     user_id BIGINT NOT NULL,
@@ -54,7 +99,7 @@ CREATE TABLE IF NOT EXISTS ec_emotion_record (
 CREATE INDEX IF NOT EXISTS idx_ec_emotion_record_user_id ON ec_emotion_record(user_id);
 CREATE INDEX IF NOT EXISTS idx_ec_emotion_record_user_created ON ec_emotion_record(user_id, create_time);
 
--- 4. 疏导模板表
+-- 7. 疏导模板表
 CREATE TABLE IF NOT EXISTS ec_comfort_template (
     id BIGSERIAL PRIMARY KEY,
     type SMALLINT NOT NULL,
@@ -69,7 +114,7 @@ CREATE TABLE IF NOT EXISTS ec_comfort_template (
 );
 CREATE INDEX IF NOT EXISTS idx_ec_comfort_template_emotion_risk ON ec_comfort_template(emotion_type, risk_level);
 
--- 5. 疏导记录表
+-- 8. 疏导记录表
 CREATE TABLE IF NOT EXISTS ec_comfort_record (
     id BIGSERIAL PRIMARY KEY,
     user_id BIGINT NOT NULL,
@@ -85,7 +130,7 @@ CREATE TABLE IF NOT EXISTS ec_comfort_record (
 CREATE INDEX IF NOT EXISTS idx_ec_comfort_record_record_id ON ec_comfort_record(record_id);
 CREATE INDEX IF NOT EXISTS idx_ec_comfort_record_user_id ON ec_comfort_record(user_id);
 
--- 6. 心理健康报告表
+-- 9. 心理健康报告表
 CREATE TABLE IF NOT EXISTS ec_report (
     id BIGSERIAL PRIMARY KEY,
     user_id BIGINT NOT NULL,
@@ -101,7 +146,7 @@ CREATE TABLE IF NOT EXISTS ec_report (
 );
 CREATE INDEX IF NOT EXISTS idx_ec_report_user_type ON ec_report(user_id, type);
 
--- 7. 心理学知识库表（PGVector）
+-- 10. 心理学知识库表（PGVector）
 CREATE TABLE IF NOT EXISTS ec_psychology_knowledge (
     id BIGSERIAL PRIMARY KEY,
     category SMALLINT NOT NULL,
