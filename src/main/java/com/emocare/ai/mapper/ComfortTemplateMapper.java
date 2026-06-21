@@ -18,7 +18,7 @@ public interface ComfortTemplateMapper extends BaseMapper<ComfortTemplate> {
      */
     @Select("SELECT id, type, emotion_type, risk_level, title, content, tags, " +
             "create_time, update_time, is_deleted " +
-            "FROM comfort_template " +
+            "FROM \"ec_comfort_template\" " +
             "WHERE type = #{type} AND emotion_type = #{emotionType} " +
             "AND risk_level = #{riskLevel} AND is_deleted = 0 " +
             "ORDER BY RANDOM() LIMIT 1")

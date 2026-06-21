@@ -18,7 +18,7 @@ public interface KnowledgeMapper extends BaseMapper<PsychologyKnowledge> {
      */
     @Select("SELECT id, category, title, content, embedding, metadata, " +
             "create_time, update_time, is_deleted " +
-            "FROM psychology_knowledge " +
+            "FROM \"ec_psychology_knowledge\" " +
             "WHERE category = #{category} AND is_deleted = 0")
     java.util.List<PsychologyKnowledge> selectByCategory(@Param("category") Integer category);
 
@@ -27,7 +27,7 @@ public interface KnowledgeMapper extends BaseMapper<PsychologyKnowledge> {
      */
     @Select("SELECT id, category, title, content, embedding, metadata, " +
             "create_time, update_time, is_deleted " +
-            "FROM psychology_knowledge " +
+            "FROM \"ec_psychology_knowledge\" " +
             "WHERE (title LIKE CONCAT('%', #{keyword}, '%') " +
             "OR content LIKE CONCAT('%', #{keyword}, '%')) " +
             "AND is_deleted = 0")
