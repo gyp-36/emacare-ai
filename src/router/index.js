@@ -1,5 +1,31 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
+// JWT 解析函数
+function parseJwt(token) {
+  try {
+    const base64Url = token.split('.')[1]
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
+    const jsonPayload = decodeURIComponent(
+      atob(base64)
+        .split('')
+        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
+    )
+    return JSON.parse(jsonPayload)
+  } catch {
+    return null
+  }
+}
+
+// 检查 token 是否过期（提前 5 分钟判定为过期）
+function isTokenExpired(token) {
+  if (!token) return true
+  const payload = parseJwt(token)
+  if (!payload || !payload.exp) return true
+  const now = Date.now() / 1000
+  return payload.exp - 300 < now
+}
+
 const routes = [
   // 公开路由（无布局）
   {
@@ -51,6 +77,15 @@ const router = createRouter({
 router.beforeEach((to, from, next) => {
   const token = localStorage.getItem('token')
   const publicPaths = ['/login', '/register']
+
+  // 检查 token 是否过期
+  if (token && isTokenExpired(token)) {
+    localStorage.removeItem('token')
+    if (!publicPaths.includes(to.path)) {
+      next('/login')
+      return
+    }
+  }
 
   if (!token && !publicPaths.includes(to.path)) {
     // 未登录且访问非公开页面，重定向到登录页
