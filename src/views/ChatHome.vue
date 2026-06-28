@@ -15,6 +15,17 @@
         </div>
 
         <div class="toolbar-actions">
+          <!-- 分析按钮 -->
+          <el-tooltip content="会话分析">
+            <el-button text @click="showAnalyzeDialog = true" :disabled="!conversationStore.messages.length">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+                <polyline points="22 4 12 14.01 9 11.01" />
+              </svg>
+            </el-button>
+          </el-tooltip>
+
+          <!-- 清空对话按钮 -->
           <el-tooltip content="清空对话">
             <el-button text @click="clearConversation" :disabled="!conversationStore.messages.length">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -36,6 +47,51 @@
         <ChatInput :sending="sending" @send="handleSend" @cancel="handleCancel" />
       </div>
     </main>
+
+    <!-- 手动分析对话框 -->
+    <el-dialog
+      v-model="showAnalyzeDialog"
+      title="会话分析"
+      width="500px"
+      :close-on-click-modal="false"
+    >
+      <div class="analyze-form">
+        <p class="analyze-tip">选择要分析的时间范围</p>
+        <el-date-picker
+          v-model="dateRange"
+          type="datetimerange"
+          range-separator="至"
+          start-placeholder="开始时间"
+          end-placeholder="结束时间"
+          format="YYYY-MM-DD HH:mm"
+          value-format="YYYY-MM-DDTHH:mm:ss"
+          :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]"
+          style="width: 100%"
+        />
+
+        <div v-if="analyzeResult" class="analyze-result">
+          <h4>分析结果</h4>
+          <div class="result-item">
+            <span class="label">情绪摘要：</span>
+            <span class="value">{{ analyzeResult.emotionSummary || '暂无' }}</span>
+          </div>
+          <div class="result-item">
+            <span class="label">趋势分析：</span>
+            <span class="value">{{ analyzeResult.trendAnalysis || '暂无' }}</span>
+          </div>
+          <div class="result-item">
+            <span class="label">建议：</span>
+            <span class="value">{{ analyzeResult.advice || '暂无' }}</span>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="showAnalyzeDialog = false">关闭</el-button>
+        <el-button type="primary" @click="handleManualAnalyze" :loading="analyzing">
+          开始分析
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -49,6 +105,39 @@ import ChatInput from '@/components/chat/ChatInput.vue'
 
 const conversationStore = useConversationStore()
 const sending = ref(false)
+
+// 分析对话框
+const showAnalyzeDialog = ref(false)
+const dateRange = ref([])
+const analyzing = ref(false)
+const analyzeResult = ref(null)
+
+// 手动分析
+const handleManualAnalyze = async () => {
+  if (!dateRange.value || dateRange.value.length < 2) {
+    ElMessage.warning('请选择时间范围')
+    return
+  }
+
+  analyzing.value = true
+  analyzeResult.value = null
+
+  try {
+    const [startTime, endTime] = dateRange.value
+    const result = await conversationStore.triggerManualAnalyze(startTime, endTime)
+
+    if (result) {
+      analyzeResult.value = result
+      ElMessage.success('分析完成')
+    } else {
+      ElMessage.warning('该时间段暂无数据')
+    }
+  } catch (error) {
+    ElMessage.error('分析失败')
+  } finally {
+    analyzing.value = false
+  }
+}
 
 // 发送消息
 const handleSend = async (data) => {
@@ -177,6 +266,49 @@ const clearConversation = async () => {
 
 .chat-input-container {
   flex-shrink: 0;
+}
+
+/* 分析对话框样式 */
+.analyze-form {
+  padding: 8px 0;
+}
+
+.analyze-tip {
+  margin-bottom: 16px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.analyze-result {
+  margin-top: 20px;
+  padding: 16px;
+  background-color: var(--color-background);
+  border-radius: 8px;
+}
+
+.analyze-result h4 {
+  margin: 0 0 12px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.result-item {
+  margin-bottom: 12px;
+  line-height: 1.6;
+}
+
+.result-item:last-child {
+  margin-bottom: 0;
+}
+
+.result-item .label {
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.result-item .value {
+  color: var(--color-text-primary);
 }
 
 /* 移动端适配 */
