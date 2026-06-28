@@ -14,8 +14,10 @@ import com.emocare.ai.entity.MessageAttachment;
 import com.emocare.ai.enums.RiskLevel;
 import com.emocare.ai.security.SecurityUtils;
 import com.emocare.ai.service.ConversationService;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -126,6 +128,19 @@ public class ConversationController {
             return Result.error("对话不存在");
         }
         return Result.success(toConversationMessageVO(message));
+    }
+
+    /**
+     * 流式发送消息（SSE，三模态统一）
+     * contentType: 1=文本 2=语音 3=表情
+     * 事件序列: start → chunk(s) → emotion → risk → done | error
+     */
+    @PostMapping(value = "/{id}/message/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter streamMessage(
+            @PathVariable Long id,
+            @RequestBody SendMessageRequest request) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        return conversationService.streamMessage(id, request, userId);
     }
 
     /**

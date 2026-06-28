@@ -1,9 +1,11 @@
 package com.emocare.ai.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.emocare.ai.dto.request.SendMessageRequest;
 import com.emocare.ai.entity.Conversation;
 import com.emocare.ai.entity.ConversationMessage;
 import com.emocare.ai.entity.MessageAttachment;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
  * 对话服务接口
@@ -36,11 +38,16 @@ public interface ConversationService {
     boolean deleteConversation(Long conversationId, Long userId);
 
     /**
-     * 发送消息
+     * 发送消息（同步入口，保留兼容）
      */
     ConversationMessage sendMessage(Long conversationId, Long userId, Integer role,
                                    Integer contentType, String textContent,
                                    String emotionType, Double emotionConfidence, Integer riskLevel);
+
+    /**
+     * 流式发送消息（SSE，三模态统一）
+     */
+    SseEmitter streamMessage(Long conversationId, SendMessageRequest request, Long userId);
 
     /**
      * 获取对话消息列表

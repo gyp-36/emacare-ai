@@ -2,53 +2,66 @@ package com.emocare.ai.adapter.deepseek;
 
 import com.emocare.ai.adapter.core.EmotionAnalyzer;
 import com.emocare.ai.adapter.core.EmotionResult;
+import com.emocare.ai.adapter.core.StreamChunk;
+import com.emocare.ai.adapter.core.StreamPhase;
+import com.emocare.ai.adapter.core.StreamingCallback;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
 
 /**
- * DeepSeek 文本情绪分析适配器
- * 【强制】密钥通过配置注入，禁止硬编码
- * TODO: 后续集成 Spring AI 或直接调用 HTTP API
+ * DeepSeek 文本情绪分析适配器（基于 Spring AI 1.1.2 ChatClient）
+ * 流式输出：阶段 1 推送 LLM token，阶段 2 推送结构化情绪结果
  */
 @Slf4j
 @Component
 public class DeepSeekAdapter implements EmotionAnalyzer {
 
-    @Value("${ai.deepseek.api-key}")
-    private String apiKey;
+    private static final String SYSTEM_PROMPT =
+            "你是中文情绪分析助手。分析用户文本的情绪，输出 JSON（无 Markdown）：" +
+            "{\"emotion\":\"happy|sad|anxious|angry|neutral|...\",\"confidence\":0.0~1.0,\"description\":\"一句话描述\"}";
 
-    @Value("${ai.deepseek.model}")
-    private String model;
+    private final ChatClient chatClient;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
-    @Value("${spring.ai.openai.base-url}")
-    private String baseUrl;
+    public DeepSeekAdapter(ChatClient.Builder builder) {
+        this.chatClient = builder.build();
+    }
 
     @Override
     public EmotionResult analyze(String text) {
-        // TODO: 实现 DeepSeek API 调用
-        // 暂时返回模拟结果
-        log.info("DeepSeek 情绪分析 (API Key: {}, Model: {})", apiKey != null ? "已配置" : "未配置", model);
+        String json = chatClient.prompt()
+                .system(SYSTEM_PROMPT)
+                .user(text)
+                .call()
+                .content();
+        return parseJson(json);
+    }
 
-        // 简单的关键词匹配模拟
-        String emotion = "neutral";
-        double confidence = 0.5;
+    @Override
+    public void streamAnalyze(StreamingCallback callback, Object input) {
+        String text = (String) input;
+        Flux<String> flux = chatClient.prompt()
+                .system(SYSTEM_PROMPT)
+                .user(text)
+                .stream()
+                .content();
 
-        if (text.contains("开心") || text.contains("高兴") || text.contains("快乐")) {
-            emotion = "happy";
-            confidence = 0.85;
-        } else if (text.contains("悲伤") || text.contains("难过") || text.contains("伤心")) {
-            emotion = "sad";
-            confidence = 0.80;
-        } else if (text.contains("焦虑") || text.contains("紧张") || text.contains("担心")) {
-            emotion = "anxious";
-            confidence = 0.75;
-        } else if (text.contains("愤怒") || text.contains("生气") || text.contains("气愤")) {
-            emotion = "angry";
-            confidence = 0.80;
-        }
-
-        return new EmotionResult(emotion, confidence, "情绪分析结果");
+        StringBuilder acc = new StringBuilder();
+        flux.subscribe(
+                token -> {
+                    acc.append(token);
+                    callback.onToken.accept(new StreamChunk(StreamPhase.RAW, "llm_token", token));
+                },
+                err -> {
+                    log.error("DeepSeek 流式调用失败", err);
+                    callback.onError.accept(err);
+                },
+                () -> callback.onComplete.accept(parseJson(acc.toString()))
+        );
     }
 
     @Override
@@ -59,5 +72,27 @@ public class DeepSeekAdapter implements EmotionAnalyzer {
     @Override
     public EmotionResult extract(byte[] imageData) {
         throw new UnsupportedOperationException("表情提取请使用 TencentAdapter");
+    }
+
+    private EmotionResult parseJson(String content) {
+        if (content == null || content.isBlank()) {
+            return new EmotionResult("neutral", 0.5, "无法解析情绪");
+        }
+        try {
+            String trimmed = content.trim();
+            int start = trimmed.indexOf('{');
+            int end = trimmed.lastIndexOf('}');
+            if (start >= 0 && end > start) {
+                trimmed = trimmed.substring(start, end + 1);
+            }
+            JsonNode node = objectMapper.readTree(trimmed);
+            String emotion = node.path("emotion").asText("neutral");
+            double confidence = node.path("confidence").asDouble(0.5);
+            String description = node.path("description").asText("");
+            return new EmotionResult(emotion, confidence, description);
+        } catch (Exception e) {
+            log.warn("DeepSeek 情绪 JSON 解析失败，降级返回 neutral：{}", content, e);
+            return new EmotionResult("neutral", 0.5, content);
+        }
     }
 }

@@ -3,6 +3,8 @@ package com.emocare.ai.service;
 import com.emocare.ai.mapper.KnowledgeMapper;
 import com.emocare.ai.entity.PsychologyKnowledge;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.ai.embedding.EmbeddingResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -10,7 +12,7 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 /**
- * Embedding 服务
+ * Embedding 服务（基于 Spring AI 1.1.2 EmbeddingModel）
  * 用于生成文本向量和初始化知识库向量
  */
 @Slf4j
@@ -20,6 +22,9 @@ public class EmbeddingService {
     @Autowired
     private KnowledgeMapper knowledgeMapper;
 
+    @Autowired
+    private EmbeddingModel embeddingModel;
+
     @Value("${ai.deepseek.match-threshold:0.75}")
     private double matchThreshold;
 
@@ -27,19 +32,39 @@ public class EmbeddingService {
 
     /**
      * 生成文本的 embedding 向量
-     * 这里需要接入 DeepSeek 或 OpenAI 的 embedding API
-     * 暂时返回 null，后续需要实现实际的 API 调用
      */
     public float[] generateEmbedding(String text) {
-        // TODO: 实现实际的 embedding API 调用
-        // 可以使用 DeepSeek 的 embedding API 或 OpenAI 的 text-embedding-ada-002
-        log.warn("Embedding API 未实现，请接入 DeepSeek/OpenAI embedding API");
-        return null;
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return embeddingModel.embed(text);
+        } catch (Exception e) {
+            log.error("Embedding 生成失败：{}", e.getMessage(), e);
+            return null;
+        }
+    }
+
+    /**
+     * 批量生成 embedding（用于知识库初始化）
+     */
+    public List<float[]> generateEmbeddings(List<String> texts) {
+        if (texts == null || texts.isEmpty()) {
+            return List.of();
+        }
+        try {
+            EmbeddingResponse resp = embeddingModel.embedForResponse(texts);
+            return resp.getResults().stream()
+                    .map(r -> r.getOutput())
+                    .toList();
+        } catch (Exception e) {
+            log.error("批量 Embedding 生成失败：{}", e.getMessage(), e);
+            return List.of();
+        }
     }
 
     /**
      * 初始化知识库中所有缺失 embedding 的知识条目
-     * 首次部署时执行一次
      */
     public void initializeKnowledgeEmbeddings() {
         log.info("开始初始化知识库 embedding...");
@@ -57,7 +82,6 @@ public class EmbeddingService {
 
         for (PsychologyKnowledge knowledge : knowledgeList) {
             try {
-                // 组合标题和内容生成 embedding
                 String textToEmbed = knowledge.getTitle() + " " + knowledge.getContent();
                 float[] embedding = generateEmbedding(textToEmbed);
 

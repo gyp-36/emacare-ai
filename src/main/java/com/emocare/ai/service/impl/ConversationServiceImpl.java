@@ -2,7 +2,13 @@ package com.emocare.ai.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.emocare.ai.adapter.core.EmotionResult;
+import com.emocare.ai.adapter.core.StreamChunk;
+import com.emocare.ai.adapter.core.StreamingCallback;
 import com.emocare.ai.chain.EmotionContext;
+import com.emocare.ai.constant.RedisKeys;
+import com.emocare.ai.dto.request.SendMessageRequest;
+import com.emocare.ai.dto.vo.SseEvent;
 import com.emocare.ai.entity.Conversation;
 import com.emocare.ai.entity.ConversationMessage;
 import com.emocare.ai.entity.MessageAttachment;
@@ -11,32 +17,54 @@ import com.emocare.ai.mapper.ConversationMessageMapper;
 import com.emocare.ai.mapper.MessageAttachmentMapper;
 import com.emocare.ai.service.ConversationService;
 import com.emocare.ai.service.EmotionAnalysisService;
+import com.emocare.ai.service.MessagePersistWorker;
+import com.emocare.ai.service.RedisCacheService;
+import com.emocare.ai.service.StreamingChatService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 对话服务实现
  */
+@Slf4j
 @Service
 public class ConversationServiceImpl implements ConversationService {
+
+    private static final long SSE_TIMEOUT_MS = 60_000L;
 
     private final ConversationMapper conversationMapper;
     private final ConversationMessageMapper messageMapper;
     private final MessageAttachmentMapper attachmentMapper;
     private final EmotionAnalysisService analysisService;
+    private final RedisCacheService redisCacheService;
+    private final StreamingChatService streamingChatService;
+    private final MessagePersistWorker persistWorker;
 
     public ConversationServiceImpl(ConversationMapper conversationMapper,
                                   ConversationMessageMapper messageMapper,
                                   MessageAttachmentMapper attachmentMapper,
-                                  EmotionAnalysisService analysisService) {
+                                  EmotionAnalysisService analysisService,
+                                  RedisCacheService redisCacheService,
+                                  StreamingChatService streamingChatService,
+                                  MessagePersistWorker persistWorker) {
         this.conversationMapper = conversationMapper;
         this.messageMapper = messageMapper;
         this.attachmentMapper = attachmentMapper;
         this.analysisService = analysisService;
+        this.redisCacheService = redisCacheService;
+        this.streamingChatService = streamingChatService;
+        this.persistWorker = persistWorker;
     }
 
     @Override
@@ -167,6 +195,179 @@ public class ConversationServiceImpl implements ConversationService {
         conversationMapper.updateById(conversation);
 
         return message;
+    }
+
+    @Override
+    public SseEmitter streamMessage(Long conversationId, SendMessageRequest request, Long userId) {
+        SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
+
+        Conversation conversation = getConversation(conversationId, userId);
+        if (conversation == null) {
+            sendAndCompleteError(emitter, null, "对话不存在");
+            return emitter;
+        }
+
+        int contentType = request.getContentType() != null ? request.getContentType() : 1;
+        ConversationMessage placeholder = new ConversationMessage();
+        placeholder.setConversationId(conversationId);
+        placeholder.setUserId(userId);
+        placeholder.setRole(request.getRole());
+        placeholder.setContentType(contentType);
+        placeholder.setTextContent("");
+        placeholder.setCreateTime(LocalDateTime.now());
+        messageMapper.insert(placeholder);
+        Long messageId = placeholder.getId();
+
+        String bufferKey = String.format(RedisKeys.CHAT_STREAM_BUFFER, messageId);
+        Map<String, String> initFields = new HashMap<>();
+        initFields.put("status", "accumulating");
+        initFields.put("conversationId", String.valueOf(conversationId));
+        initFields.put("contentType", String.valueOf(contentType));
+        redisCacheService.putAllHash(bufferKey, initFields);
+        redisCacheService.expire(bufferKey, 30, TimeUnit.MINUTES);
+
+        Map<String, Object> startData = new HashMap<>();
+        startData.put("messageId", messageId);
+        startData.put("conversationId", conversationId);
+        startData.put("contentType", contentType);
+        safeSend(emitter, SseEvent.start(startData));
+
+        Object adapterInput;
+        switch (contentType) {
+            case StreamingChatService.CONTENT_TYPE_VOICE ->
+                    adapterInput = StreamingChatService.decodeBase64(request.getVoiceData());
+            case StreamingChatService.CONTENT_TYPE_FACE ->
+                    adapterInput = StreamingChatService.decodeBase64(request.getFaceData());
+            default ->
+                    adapterInput = request.getTextContent() != null ? request.getTextContent() : "";
+        }
+
+        AtomicLong seq = new AtomicLong(0);
+        StringBuilder accText = new StringBuilder();
+        AtomicLong finalMessageId = new AtomicLong(messageId);
+
+        StreamingCallback callback = new StreamingCallback(
+                chunk -> handleChunk(emitter, messageId, conversationId, contentType, chunk, seq, accText, bufferKey),
+                result -> handleComplete(emitter, messageId, conversationId, contentType, result, bufferKey, accText, finalMessageId),
+                error -> handleError(emitter, messageId, error)
+        );
+
+        emitter.onCompletion(() -> log.info("SSE 完成 messageId={}", messageId));
+        emitter.onTimeout(() -> {
+            log.warn("SSE 超时 messageId={}", messageId);
+            safeSend(emitter, SseEvent.error(Map.of("messageId", messageId, "code", "TIMEOUT", "message", "SSE 超时")));
+            emitter.complete();
+        });
+        emitter.onError(e -> log.error("SSE 异常 messageId={}", messageId, e));
+
+        streamingChatService.dispatch(contentType, adapterInput, callback);
+        return emitter;
+    }
+
+    private void handleChunk(SseEmitter emitter, Long messageId, Long conversationId, int contentType,
+                              StreamChunk chunk, AtomicLong seq, StringBuilder accText, String bufferKey) {
+        accText.append(chunk.getToken() == null ? "" : chunk.getToken());
+        Map<String, Object> data = new HashMap<>();
+        data.put("messageId", messageId);
+        data.put("conversationId", conversationId);
+        data.put("contentType", contentType);
+        data.put("phase", chunk.getPhase() == null ? null : chunk.getPhase().name());
+        data.put("stage", chunk.getStage());
+        data.put("token", chunk.getToken());
+        data.put("seq", seq.incrementAndGet());
+        safeSend(emitter, SseEvent.chunk(data));
+
+        redisCacheService.putHash(bufferKey, "text", accText.toString());
+        redisCacheService.expire(bufferKey, 30, TimeUnit.MINUTES);
+    }
+
+    private void handleComplete(SseEmitter emitter, Long messageId, Long conversationId, int contentType,
+                                 EmotionResult result, String bufferKey, StringBuilder accText,
+                                 AtomicLong finalMessageId) {
+        if (result != null) {
+            String emotionType = result.getEmotion();
+            Double confidence = result.getConfidence();
+            Integer riskLevel = mapConfidenceToRisk(confidence);
+
+            redisCacheService.putHash(bufferKey, "emotionType", emotionType == null ? "" : emotionType);
+            redisCacheService.putHash(bufferKey, "confidence", confidence == null ? "" : String.valueOf(confidence));
+            redisCacheService.putHash(bufferKey, "riskLevel", riskLevel == null ? "" : String.valueOf(riskLevel));
+            redisCacheService.putHash(bufferKey, "analysisSource", "AI");
+            redisCacheService.putHash(bufferKey, "status", "done");
+            redisCacheService.expire(bufferKey, 30, TimeUnit.MINUTES);
+
+            Map<String, Object> emotionData = new HashMap<>();
+            emotionData.put("messageId", messageId);
+            emotionData.put("emotionType", emotionType);
+            emotionData.put("confidence", confidence);
+            emotionData.put("analysisSource", "AI");
+            safeSend(emitter, SseEvent.emotion(emotionData));
+
+            Map<String, Object> riskData = new HashMap<>();
+            riskData.put("messageId", messageId);
+            riskData.put("riskLevel", riskLevel);
+            safeSend(emitter, SseEvent.risk(riskData));
+        }
+
+        Map<String, Object> doneData = new HashMap<>();
+        doneData.put("messageId", messageId);
+        doneData.put("conversationId", conversationId);
+        doneData.put("contentType", contentType);
+        doneData.put("fullText", accText.toString());
+        doneData.put("emotionType", result == null ? null : result.getEmotion());
+        doneData.put("riskLevel", result == null ? null : mapConfidenceToRisk(result.getConfidence()));
+        safeSend(emitter, SseEvent.done(doneData));
+
+        persistWorker.persistOnDone(finalMessageId.get());
+
+        try {
+            emitter.complete();
+        } catch (IllegalStateException ignore) {
+        }
+    }
+
+    private void handleError(SseEmitter emitter, Long messageId, Throwable error) {
+        Map<String, Object> errData = new HashMap<>();
+        errData.put("messageId", messageId);
+        errData.put("code", "AI_ERROR");
+        errData.put("message", error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
+        safeSend(emitter, SseEvent.error(errData));
+        try {
+            emitter.completeWithError(error);
+        } catch (IllegalStateException ignore) {
+        }
+    }
+
+    private void safeSend(SseEmitter emitter, SseEvent event) {
+        try {
+            emitter.send(event);
+        } catch (IOException | IllegalStateException e) {
+            log.debug("SSE send 失败（可能已断开）：{}", e.getMessage());
+        }
+    }
+
+    private void sendAndCompleteError(SseEmitter emitter, Long messageId, String message) {
+        Map<String, Object> errData = new HashMap<>();
+        errData.put("messageId", messageId);
+        errData.put("code", "BAD_REQUEST");
+        errData.put("message", message);
+        safeSend(emitter, SseEvent.error(errData));
+        try {
+            emitter.complete();
+        } catch (IllegalStateException ignore) {
+        }
+    }
+
+    /**
+     * 根据置信度反推风险等级（与 EmotionChain 同规则）：
+     * ≥0.9 CRISIS, ≥0.7 HIGH, ≥0.4 MEDIUM, else LOW
+     */
+    private Integer mapConfidenceToRisk(Double confidence) {
+        if (confidence == null) return 1;
+        if (confidence >= 0.9) return 4;
+        if (confidence >= 0.7) return 3;
+        if (confidence >= 0.4) return 2;
+        return 1;
     }
 
     @Override
