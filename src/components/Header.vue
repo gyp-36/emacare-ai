@@ -8,7 +8,7 @@
       <el-dropdown @command="handleCommand" trigger="click">
         <div class="user-menu">
           <div class="user-avatar">👤</div>
-          <span class="user-name">用户</span>
+          <span class="user-name">{{ username }}</span>
           <span class="dropdown-arrow">▼</span>
         </div>
         <template #dropdown>
@@ -32,8 +32,12 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElDropdown, ElDropdownMenu, ElDropdownItem } from 'element-plus'
+import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
+const userStore = useUserStore()
+
+const username = computed(() => userStore.username || '用户')
 
 const welcomeMessage = computed(() => {
   const hour = new Date().getHours()
@@ -57,9 +61,8 @@ const handleCommand = (command) => {
   }
 }
 
-const handleLogout = () => {
-  // 退出登录逻辑
-  console.log('退出登录')
+const handleLogout = async () => {
+  await userStore.logout()
   router.push('/login')
 }
 </script>

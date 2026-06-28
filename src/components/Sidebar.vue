@@ -25,7 +25,7 @@
       <div class="user-info">
         <div class="user-avatar">👤</div>
         <div class="user-details">
-          <span class="user-name">用户</span>
+          <span class="user-name">{{ username }}</span>
           <span class="user-status">在线</span>
         </div>
       </div>
@@ -39,9 +39,13 @@
 <script setup>
 import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
 const route = useRoute()
+const userStore = useUserStore()
+
+const username = computed(() => userStore.username || '用户')
 
 const menuItems = [
   { path: '/', label: '情绪输入', icon: '💬' },
@@ -57,9 +61,8 @@ const isActive = (path) => {
   return route.path.startsWith(path)
 }
 
-const handleLogout = () => {
-  // 退出登录逻辑
-  console.log('退出登录')
+const handleLogout = async () => {
+  await userStore.logout()
   router.push('/login')
 }
 </script>
