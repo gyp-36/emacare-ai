@@ -5,6 +5,7 @@ import com.emocare.ai.mapper.ConversationMapper;
 import com.emocare.ai.service.RollingSummaryService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
@@ -44,9 +45,10 @@ public class RollingSummaryServiceImpl implements RollingSummaryService {
     }
 
     /** 生产用构造器(Spring 注入) */
-    public RollingSummaryServiceImpl(ConversationMapper conversationMapper, ChatClient chatClient) {
+    @Autowired
+    public RollingSummaryServiceImpl(ConversationMapper conversationMapper, ChatClient.Builder builder) {
         this.conversationMapper = conversationMapper;
-        this.chatClient = chatClient;
+        this.chatClient = builder.build();
     }
 
     @Override

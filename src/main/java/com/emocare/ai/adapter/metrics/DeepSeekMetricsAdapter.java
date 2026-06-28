@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -37,10 +39,11 @@ public class DeepSeekMetricsAdapter implements EmotionMetricsAnalyzer {
     private final Duration timeout;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public DeepSeekMetricsAdapter(ChatClient chatClient,
-                                  @org.springframework.beans.factory.annotation.Value("${emocare.metrics.timeout-ms:5000}")
+    @Autowired
+    public DeepSeekMetricsAdapter(ChatClient.Builder builder,
+                                  @Value("${emocare.metrics.timeout-ms:5000}")
                                   long timeoutMs) {
-        this.chatClient = chatClient;
+        this.chatClient = builder.build();
         this.timeout = Duration.ofMillis(timeoutMs);
     }
 
