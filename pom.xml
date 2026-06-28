@@ -24,6 +24,7 @@
         <mybatis-plus.version>3.5.5</mybatis-plus.version>
         <spring-ai.version>1.0.0</spring-ai.version>
         <jjwt.version>0.12.5</jjwt.version>
+        <sa-token.version>1.37.0</sa-token.version>
     </properties>
 
     <dependencyManagement>
@@ -129,6 +130,23 @@
             <groupId>io.minio</groupId>
             <artifactId>minio</artifactId>
             <version>8.5.9</version>
+        </dependency>
+
+        <!-- Sa-Token -->
+        <dependency>
+            <groupId>cn.dev33</groupId>
+            <artifactId>sa-token-core</artifactId>
+            <version>${sa-token.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>cn.dev33</groupId>
+            <artifactId>sa-token-redis-jackson</artifactId>
+            <version>${sa-token.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>cn.dev33</groupId>
+            <artifactId>sa-token-spring-boot3-starter</artifactId>
+            <version>${sa-token.version}</version>
         </dependency>
     </dependencies>
 
