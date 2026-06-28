@@ -1,10 +1,9 @@
 package com.emocare.ai.security;
 
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
+import cn.dev33.satoken.stp.StpUtil;
 
 /**
- * 安全工具类
+ * 安全工具类 - Sa-Token 集成
  */
 public final class SecurityUtils {
 
@@ -15,10 +14,6 @@ public final class SecurityUtils {
      * 获取当前登录用户的 ID
      */
     public static Long getCurrentUserId() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null && authentication.getPrincipal() instanceof Long userId) {
-            return userId;
-        }
-        return null;
+        return StpUtil.getLoginIdAsLong();
     }
 }
