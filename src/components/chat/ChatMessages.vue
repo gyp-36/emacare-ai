@@ -23,10 +23,14 @@
       <Transition name="toolbar">
         <div v-if="selectedIds.size > 0" class="batch-toolbar">
           <span class="batch-toolbar__count">已选 {{ selectedIds.size }} 条</span>
-          <el-button text @click="selectedIds = new Set()">取消</el-button>
+          <el-button text @click="handleCancelSelection">取消</el-button>
           <el-button type="danger" plain :loading="batchDeleting" @click="handleBatchDelete">
             批量删除
           </el-button>
+        </div>
+        <div v-else-if="conversationStore.selectionMode" class="batch-toolbar batch-toolbar--select">
+          <span class="batch-toolbar__count">勾选要删除的消息</span>
+          <el-button @click="handleCancelSelection">完成</el-button>
         </div>
       </Transition>
 
@@ -36,8 +40,8 @@
         :class="['message', `message-${msg.type}`,
                  { 'message-selected': selectedIds.has(msg.id) }]"
       >
-        <!-- 左侧勾选框 -->
-        <label class="message-checkbox" @click.stop>
+        <!-- 左侧勾选框（选择模式才显示） -->
+        <label v-if="conversationStore.selectionMode" class="message-checkbox" @click.stop>
           <input
             type="checkbox"
             :checked="selectedIds.has(msg.id)"
@@ -46,7 +50,8 @@
         </label>
 
         <div class="message-avatar">
-          {{ msg.type === 'user' ? '👤' : '🌿' }}
+          <img v-if="msg.type === 'user' && userStore.avatar" :src="userStore.avatar" class="avatar-img" />
+          <span v-else>{{ msg.type === 'user' ? '👤' : '🌿' }}</span>
         </div>
         <div class="message-content">
           <div class="message-text">{{ msg.content }}</div>
@@ -75,12 +80,17 @@
             <span class="emotion-confidence">{{ ((msg.emotionResult.confidence || 0) * 100).toFixed(0) }}%</span>
           </div>
 
+          <!-- 指标分析占位提示 -->
+          <div v-else-if="isMetricsPending && msg.type === 'bot'" class="emotion-pending">
+            正在分析情绪指标…
+          </div>
+
           <div class="message-time">{{ formatTime(msg.createdAt) }}</div>
 
-          <!-- 常驻操作条 -->
+          <!-- 常驻操作条 - 右下角 -->
           <div class="message-actions">
             <button class="action-btn" @click="handleCopy(msg)" title="复制">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
               </svg>
@@ -92,13 +102,13 @@
               title="重试"
               :disabled="msg.streaming"
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="23 4 23 10 17 10"/>
                 <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
               </svg>
             </button>
             <button class="action-btn action-btn--danger" @click="handleDelete(msg)" title="删除">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="3 6 5 6 21 6"/>
                 <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
               </svg>
@@ -126,11 +136,14 @@
 </template>
 
 <script setup>
-import { ref, nextTick, watch } from 'vue'
+import { ref, computed, nextTick, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useConversationStore } from '@/stores/conversation'
+import { useUserStore } from '@/stores/user'
 
 const conversationStore = useConversationStore()
+const userStore = useUserStore()
+const isMetricsPending = computed(() => conversationStore.isMetricsPending)
 const messagesContainer = ref(null)
 const imagePreviewVisible = ref(false)
 const previewImageUrl = ref('')
@@ -198,6 +211,12 @@ const emotionEmoji = (key) => EMOTION_META[key]?.emoji || '🌿'
 // 快捷开始
 const handleQuickStart = (text) => {
   conversationStore.sendMessage({ contentType: 1, textContent: text, role: 1 })
+}
+
+// 取消选择模式
+const handleCancelSelection = () => {
+  selectedIds.value = new Set()
+  conversationStore.exitSelectionMode()
 }
 
 // 切换选中
@@ -287,7 +306,7 @@ watch(
   min-height: 0;
   height: 100%;
   overflow-y: scroll;
-  padding: var(--spacing-unit);
+  padding: 0;
   display: flex;
   flex-direction: column;
   scrollbar-width: thin;
@@ -351,6 +370,7 @@ watch(
   display: flex;
   flex-direction: column;
   gap: var(--spacing-unit);
+  padding: var(--spacing-unit);
 }
 
 .message {
@@ -390,6 +410,14 @@ watch(
   justify-content: center;
   font-size: 20px;
   flex-shrink: 0;
+  overflow: hidden;
+}
+
+.avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
 }
 
 .message-user .message-avatar {
@@ -476,6 +504,13 @@ watch(
   margin-left: auto;
 }
 
+.emotion-pending {
+  font-size: 12px;
+  color: #888;
+  padding: 4px 8px;
+  font-style: italic;
+}
+
 .message-time {
   font-size: 11px;
   color: rgba(255, 255, 255, 0.7);
@@ -537,8 +572,12 @@ watch(
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-  border-radius: 8px;
   margin-bottom: 8px;
+}
+
+.batch-toolbar--select {
+  background: rgba(107, 155, 122, 0.06);
+  border-bottom: 1px solid rgba(107, 155, 122, 0.15);
 }
 
 .batch-toolbar__count {
@@ -580,47 +619,54 @@ watch(
   padding: 4px 0;
 }
 
-/* 消息操作条 */
+/* 消息操作条 — 右下角 */
 .message-actions {
   display: flex;
-  gap: 2px;
-  margin-top: 6px;
-  opacity: 0.5;
-  transition: opacity 0.15s ease;
+  gap: 4px;
+  margin-top: 8px;
+  justify-content: flex-end;
 }
 
-.message:hover .message-actions {
-  opacity: 1;
+.message-bot .message-actions {
+  justify-content: flex-start;
 }
 
 .action-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   padding: 0;
-  background: transparent;
-  border: none;
-  border-radius: 6px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
   color: var(--color-text-secondary);
   cursor: pointer;
   transition: all 0.15s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
 .action-btn:hover {
-  background: rgba(107, 155, 122, 0.1);
+  background: rgba(107, 155, 122, 0.12);
+  border-color: var(--color-primary);
   color: var(--color-primary);
+  box-shadow: 0 2px 6px rgba(107, 155, 122, 0.2);
+  transform: translateY(-1px);
 }
 
 .action-btn--danger:hover {
-  background: rgba(245, 108, 108, 0.1);
+  background: rgba(245, 108, 108, 0.12);
+  border-color: #f56c6c;
   color: #f56c6c;
+  box-shadow: 0 2px 6px rgba(245, 108, 108, 0.2);
 }
 
 .action-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
 }
 
 /* 滚动条样式 */

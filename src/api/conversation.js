@@ -149,6 +149,9 @@ function dispatch(eventName, payload, handlers) {
     case 'done':
       handlers.onDone?.(payload)
       break
+    case 'interim_done':
+      handlers.onInterimDone?.(payload)
+      break
     case 'error':
       handlers.onError?.(payload)
       break

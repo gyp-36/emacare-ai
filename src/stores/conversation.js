@@ -17,7 +17,11 @@ export const useConversationStore = defineStore('conversation', {
     // 搜索关键词
     searchQuery: '',
     // 是否显示侧边栏
-    sidebarVisible: true
+    sidebarVisible: true,
+    // 指标分析等待状态
+    metricsPending: false,
+    // 是否进入选择模式（显示勾选框）
+    selectionMode: false
   }),
 
   getters: {
@@ -33,7 +37,10 @@ export const useConversationStore = defineStore('conversation', {
     },
 
     // 判断是否有选中的对话
-    hasActiveConversation: (state) => !!state.currentConversation
+    hasActiveConversation: (state) => !!state.currentConversation,
+
+    // 指标分析是否等待中
+    isMetricsPending: (state) => state.metricsPending
   },
 
   actions: {
@@ -191,6 +198,10 @@ export const useConversationStore = defineStore('conversation', {
             updateAi({ serverMessageId: data.messageId })
           }
         },
+        onInterimDone: ({ messageId, fullText, hasEmotion }) => {
+          updateAi({ content: fullText ?? '', streaming: false })
+          this.metricsPending = !hasEmotion
+        },
         onChunk: (data) => {
           if (msgIndex === -1) return
           const token = data?.token || ''
@@ -205,6 +216,7 @@ export const useConversationStore = defineStore('conversation', {
               analysisSource: data?.analysisSource
             }
           })
+          this.metricsPending = false
         },
         onRisk: (data) => {
           updateAi({ riskLevel: data?.riskLevel })
@@ -269,6 +281,22 @@ export const useConversationStore = defineStore('conversation', {
     // 切换侧边栏
     toggleSidebar() {
       this.sidebarVisible = !this.sidebarVisible
+    },
+
+    // 进入选择模式
+    enterSelectionMode() {
+      this.selectionMode = true
+    },
+
+    // 退出选择模式
+    exitSelectionMode() {
+      this.selectionMode = false
+      // 清除已有勾选
+    },
+
+    // 清空当前会话（选择删除模式）
+    clearConversation() {
+      this.enterSelectionMode()
     },
 
     // 删除单条消息(乐观更新 + 失败回滚)

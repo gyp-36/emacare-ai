@@ -198,19 +198,9 @@ const handleCancel = (error) => {
   }
 }
 
-// 清空对话
-const clearConversation = async () => {
-  try {
-    await ElMessageBox.confirm('确定要清空当前对话吗？', '清空对话', {
-      confirmButtonText: '清空',
-      cancelButtonText: '取消',
-      type: 'warning'
-    })
-    conversationStore.messages = []
-    ElMessage.success('对话已清空')
-  } catch {
-    // 用户取消
-  }
+// 清空对话 → 进入选择模式
+const clearConversation = () => {
+  conversationStore.clearConversation()
 }
 </script>
 
