@@ -74,6 +74,30 @@ public class DeepSeekAdapter implements EmotionAnalyzer {
         throw new UnsupportedOperationException("表情提取请使用 TencentAdapter");
     }
 
+    /**
+     * 聊天专用流式调用。模型只输出自然语言回复,不输出 JSON 指标。
+     * systemPrompt 由调用方拼接(角色片段 + 滚动摘要),实现关注 prompt 注入与 token 推送。
+     *
+     * @param systemPrompt  完整 system 片段,允许包含 \n\n 与角色指令
+     * @param userText      用户当前发言
+     * @param callback      token / complete / error 回调
+     */
+    public void chatStream(String systemPrompt, String userText, StreamingCallback callback) {
+        chatClient.prompt()
+                .system(systemPrompt)
+                .user(userText)
+                .stream()
+                .content()
+                .subscribe(
+                        token -> callback.onToken.accept(new StreamChunk(StreamPhase.RAW, "chat_token", token)),
+                        err -> {
+                            log.error("DeepSeek 聊天流式调用失败", err);
+                            callback.onError.accept(err);
+                        },
+                        () -> callback.onComplete.accept(null)
+                );
+    }
+
     private EmotionResult parseJson(String content) {
         if (content == null || content.isBlank()) {
             return new EmotionResult("neutral", 0.5, "无法解析情绪");
