@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { conversationApi } from '@/api/conversation'
+import { emotionApi } from '@/api/emotion'
 
 export const useConversationStore = defineStore('conversation', {
   state: () => ({
@@ -27,8 +28,7 @@ export const useConversationStore = defineStore('conversation', {
       }
       const query = state.searchQuery.toLowerCase()
       return state.conversationList.filter(conv =>
-        conv.title.toLowerCase().includes(query) ||
-        conv.lastMessage?.toLowerCase().includes(query)
+        conv.title.toLowerCase().includes(query)
       )
     },
 
@@ -42,7 +42,9 @@ export const useConversationStore = defineStore('conversation', {
       this.loading = true
       try {
         const res = await conversationApi.getList()
-        this.conversationList = res.data || []
+        // 后端返回 { code, msg, data: { current, size, total, records } }
+        // axios 拦截器解包后 res = { code, msg, data }
+        this.conversationList = res.data?.records || []
       } catch (error) {
         console.error('Failed to fetch conversation list:', error)
         this.conversationList = []
@@ -211,6 +213,44 @@ export const useConversationStore = defineStore('conversation', {
     // 切换侧边栏
     toggleSidebar() {
       this.sidebarVisible = !this.sidebarVisible
+    },
+
+    // 手动触发分析
+    async triggerManualAnalyze(startTime, endTime) {
+      this.loading = true
+      try {
+        const res = await emotionApi.manualAnalyze({ startTime, endTime })
+        return res.data
+      } catch (error) {
+        console.error('Failed to trigger manual analyze:', error)
+        return null
+      } finally {
+        this.loading = false
+      }
+    },
+
+    // 获取会话情绪统计
+    async fetchSessionStats() {
+      if (!this.currentConversation?.id) return null
+      try {
+        const res = await emotionApi.getSessionStats(this.currentConversation.id)
+        return res.data
+      } catch (error) {
+        console.error('Failed to fetch session stats:', error)
+        return null
+      }
+    },
+
+    // 获取会话汇总
+    async fetchSessionSummary() {
+      if (!this.currentConversation?.id) return null
+      try {
+        const res = await emotionApi.getSessionSummary(this.currentConversation.id)
+        return res.data
+      } catch (error) {
+        console.error('Failed to fetch session summary:', error)
+        return null
+      }
     }
   }
 })
