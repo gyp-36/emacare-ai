@@ -11,7 +11,19 @@ export default defineConfig({
   server: {
     port: 3000,
     proxy: {
-      '/api': {
+      '/user': {
+        target: 'http://localhost:8080',
+        changeOrigin: true
+      },
+      '/conversation': {
+        target: 'http://localhost:8080',
+        changeOrigin: true
+      },
+      '/emotion': {
+        target: 'http://localhost:8080',
+        changeOrigin: true
+      },
+      '/report': {
         target: 'http://localhost:8080',
         changeOrigin: true
       }
