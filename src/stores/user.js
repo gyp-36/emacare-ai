@@ -7,19 +7,29 @@ export const useUserStore = defineStore('user', {
     username: '',
     email: '',
     phone: '',
+    avatar: '',
+    realName: '',
+    gender: null,
+    birthDate: null,
+    bio: '',
+    city: '',
     emergencyContact: '',
     emergencyPhone: ''
   }),
 
   actions: {
+    // 登录
     async login(username, password) {
       const res = await userApi.login({ username, password })
-      localStorage.setItem('token', res.data.token)
-      this.userId = res.data.userId
+      const token = res.data
+      if (token) {
+        localStorage.setItem('token', token)
+      }
       await this.fetchProfile()
       return res
     },
 
+    // 获取用户信息
     async fetchProfile() {
       try {
         const res = await userApi.getProfile()
@@ -28,6 +38,12 @@ export const useUserStore = defineStore('user', {
         this.username = data.username
         this.email = data.email
         this.phone = data.phone
+        this.avatar = data.avatar || ''
+        this.realName = data.realName || ''
+        this.gender = data.gender ?? null
+        this.birthDate = data.birthDate || null
+        this.bio = data.bio || ''
+        this.city = data.city || ''
         this.emergencyContact = data.emergencyContact
         this.emergencyPhone = data.emergencyPhone
       } catch (error) {
@@ -35,9 +51,16 @@ export const useUserStore = defineStore('user', {
       }
     },
 
-    logout() {
-      localStorage.removeItem('token')
-      this.$reset()
+    // 登出
+    async logout() {
+      try {
+        await userApi.logout()
+      } catch (error) {
+        console.error('Logout failed:', error)
+      } finally {
+        localStorage.removeItem('token')
+        this.$reset()
+      }
     }
   }
 })
