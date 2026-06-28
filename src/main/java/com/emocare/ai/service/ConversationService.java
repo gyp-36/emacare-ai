@@ -7,6 +7,8 @@ import com.emocare.ai.entity.ConversationMessage;
 import com.emocare.ai.entity.MessageAttachment;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.List;
+
 /**
  * 对话服务接口
  */
@@ -64,4 +66,14 @@ public interface ConversationService {
      * 获取消息附件列表
      */
     java.util.List<MessageAttachment> getAttachmentList(Long messageId);
+
+    /**
+     * 删除单条消息（软删除）
+     */
+    boolean deleteMessage(Long conversationId, Long messageId, Long userId);
+
+    /**
+     * 批量删除消息（软删除）
+     */
+    int batchDeleteMessages(Long conversationId, List<Long> messageIds, Long userId);
 }

@@ -44,6 +44,7 @@ public class DeepSeekAdapter implements EmotionAnalyzer {
     @Override
     public void streamAnalyze(StreamingCallback callback, Object input) {
         String text = (String) input;
+        log.info("[DeepSeek] streamAnalyze start, textLen={}", text == null ? 0 : text.length());
         Flux<String> flux = chatClient.prompt()
                 .system(SYSTEM_PROMPT)
                 .user(text)
@@ -54,6 +55,7 @@ public class DeepSeekAdapter implements EmotionAnalyzer {
         flux.subscribe(
                 token -> {
                     acc.append(token);
+                    log.debug("[DeepSeek] token: {}", token);
                     callback.onToken.accept(new StreamChunk(StreamPhase.RAW, "llm_token", token));
                 },
                 err -> {

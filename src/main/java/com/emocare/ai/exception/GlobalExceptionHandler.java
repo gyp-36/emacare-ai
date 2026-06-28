@@ -3,6 +3,7 @@ package com.emocare.ai.exception;
 import cn.dev33.satoken.exception.NotLoginException;
 import cn.dev33.satoken.exception.NotPermissionException;
 import cn.dev33.satoken.exception.NotRoleException;
+import cn.dev33.satoken.exception.SaTokenContextException;
 import com.emocare.ai.dto.response.Result;
 import com.emocare.ai.enums.ErrorCode;
 import jakarta.validation.ConstraintViolation;
@@ -180,6 +181,18 @@ public class GlobalExceptionHandler {
     public Result<Void> handleNotRoleException(NotRoleException e) {
         log.warn("无角色权限: {}", e.getMessage());
         return Result.error(ErrorCode.AUTHORIZATION_FAILED);
+    }
+
+    // ==================== SSE 流式异常 ====================
+
+    /**
+     * 处理 SaTokenContext 在异步线程中未初始化的异常
+     */
+    @ExceptionHandler(SaTokenContextException.class)
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    public Result<Void> handleSaTokenContextException(SaTokenContextException e) {
+        log.warn("SaToken 上下文未初始化: {}", e.getMessage());
+        return Result.error(ErrorCode.NOT_LOGIN);
     }
 
     // ==================== 系统异常 ====================

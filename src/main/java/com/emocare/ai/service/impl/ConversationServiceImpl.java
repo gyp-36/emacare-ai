@@ -1,13 +1,11 @@
 package com.emocare.ai.service.impl;
 
+import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.emocare.ai.adapter.core.EmotionResult;
 import com.emocare.ai.adapter.core.StreamChunk;
 import com.emocare.ai.adapter.core.StreamingCallback;
-import com.emocare.ai.adapter.deepseek.DeepSeekAdapter;
-import com.emocare.ai.adapter.metrics.EmotionMetricsAnalyzer;
-import com.emocare.ai.adapter.metrics.EmotionMetricsResult;
 import com.emocare.ai.chain.EmotionContext;
 import com.emocare.ai.constant.RedisKeys;
 import com.emocare.ai.dto.request.SendMessageRequest;
@@ -18,12 +16,10 @@ import com.emocare.ai.entity.MessageAttachment;
 import com.emocare.ai.mapper.ConversationMapper;
 import com.emocare.ai.mapper.ConversationMessageMapper;
 import com.emocare.ai.mapper.MessageAttachmentMapper;
-import com.emocare.ai.prompt.RoleStyleProvider;
 import com.emocare.ai.service.ConversationService;
 import com.emocare.ai.service.EmotionAnalysisService;
 import com.emocare.ai.service.MessagePersistWorker;
 import com.emocare.ai.service.RedisCacheService;
-import com.emocare.ai.service.RollingSummaryService;
 import com.emocare.ai.service.StreamingChatService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -33,11 +29,9 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -57,31 +51,6 @@ public class ConversationServiceImpl implements ConversationService {
     private final RedisCacheService redisCacheService;
     private final StreamingChatService streamingChatService;
     private final MessagePersistWorker persistWorker;
-
-    private DeepSeekAdapter deepSeekAdapter;
-    private EmotionMetricsAnalyzer emotionMetricsAnalyzer;
-    private RoleStyleProvider roleStyleProvider;
-    private RollingSummaryService rollingSummaryService;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setDeepSeekAdapter(DeepSeekAdapter deepSeekAdapter) {
-        this.deepSeekAdapter = deepSeekAdapter;
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setEmotionMetricsAnalyzer(EmotionMetricsAnalyzer emotionMetricsAnalyzer) {
-        this.emotionMetricsAnalyzer = emotionMetricsAnalyzer;
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setRoleStyleProvider(RoleStyleProvider roleStyleProvider) {
-        this.roleStyleProvider = roleStyleProvider;
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setRollingSummaryService(RollingSummaryService rollingSummaryService) {
-        this.rollingSummaryService = rollingSummaryService;
-    }
 
     public ConversationServiceImpl(ConversationMapper conversationMapper,
                                   ConversationMessageMapper messageMapper,
@@ -232,94 +201,53 @@ public class ConversationServiceImpl implements ConversationService {
     @Override
     public SseEmitter streamMessage(Long conversationId, SendMessageRequest request, Long userId) {
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
+        Long messageId = null;
+        Long userMsgId = null;
 
-        Conversation conversation = getConversation(conversationId, userId);
-        if (conversation == null) {
-            sendAndCompleteError(emitter, null, "对话不存在");
-            return emitter;
-        }
-
-        int contentType = request.getContentType() != null ? request.getContentType() : 1;
-
-        // 文本(contentType=1)走两路编排;语音/表情保持原有 streamingChatService 流程
-        if (contentType == 1 && deepSeekAdapter != null && emotionMetricsAnalyzer != null) {
-            return streamMessageTwoStreams(emitter, conversationId, request, userId, contentType);
-        }
-        return streamMessageLegacy(emitter, conversationId, request, userId, contentType);
-    }
-
-    private SseEmitter streamMessageLegacy(SseEmitter emitter, Long conversationId, SendMessageRequest request,
-                                           Long userId, int contentType) {
-        ConversationMessage placeholder = new ConversationMessage();
-        placeholder.setConversationId(conversationId);
-        placeholder.setUserId(userId);
-        placeholder.setRole(request.getRole());
-        placeholder.setContentType(contentType);
-        placeholder.setTextContent("");
-        placeholder.setCreateTime(LocalDateTime.now());
-        messageMapper.insert(placeholder);
-        Long messageId = placeholder.getId();
-
-        String bufferKey = String.format(RedisKeys.CHAT_STREAM_BUFFER, messageId);
-        Map<String, String> initFields = new HashMap<>();
-        initFields.put("status", "accumulating");
-        initFields.put("conversationId", String.valueOf(conversationId));
-        initFields.put("contentType", String.valueOf(contentType));
-        redisCacheService.putAllHash(bufferKey, initFields);
-        redisCacheService.expire(bufferKey, 30, TimeUnit.MINUTES);
-
-        Map<String, Object> startData = new HashMap<>();
-        startData.put("messageId", messageId);
-        startData.put("conversationId", conversationId);
-        startData.put("contentType", contentType);
-        safeSend(emitter, SseEvent.start(startData));
-
-        Object adapterInput;
-        if (contentType == StreamingChatService.CONTENT_TYPE_VOICE) {
-            adapterInput = StreamingChatService.decodeBase64(request.getVoiceData());
-        } else if (contentType == StreamingChatService.CONTENT_TYPE_FACE) {
-            adapterInput = StreamingChatService.decodeBase64(request.getFaceData());
-        } else {
-            adapterInput = request.getTextContent() != null ? request.getTextContent() : "";
-        }
-
-        AtomicLong seq = new AtomicLong(0);
-        StringBuilder accText = new StringBuilder();
-        AtomicLong finalMessageId = new AtomicLong(messageId);
-
-        StreamingCallback callback = new StreamingCallback(
-                chunk -> handleChunk(emitter, messageId, conversationId, contentType, chunk, seq, accText, bufferKey),
-                result -> handleComplete(emitter, messageId, conversationId, contentType, result, bufferKey, accText, finalMessageId),
-                error -> handleError(emitter, messageId, error)
-        );
-
-        emitter.onCompletion(() -> log.info("SSE 完成 messageId={}", messageId));
-        emitter.onTimeout(() -> {
-            log.warn("SSE 超时 messageId={}", messageId);
-            safeSend(emitter, SseEvent.error(Map.of("messageId", messageId, "code", "TIMEOUT", "message", "SSE 超时")));
-            emitter.complete();
-        });
-        emitter.onError(e -> log.error("SSE 异常 messageId={}", messageId, e));
-
-        streamingChatService.dispatch(contentType, adapterInput, callback);
-        return emitter;
-    }
-
-    /**
-     * 文本两路编排:聊天流先推,完成后发 interim_done;指标流并行异步,完成后补 emotion/risk/done。
-     */
-    private SseEmitter streamMessageTwoStreams(SseEmitter emitter, Long conversationId, SendMessageRequest request,
-                                               Long userId, int contentType) {
         try {
+            Conversation conversation = getConversation(conversationId, userId);
+            if (conversation == null) {
+                sendAndCompleteError(emitter, null, "对话不存在");
+                return emitter;
+            }
+
+            int contentType = request.getContentType() != null ? request.getContentType() : 1;
+
+            // 仅文本模态入库用户消息；语音/面部留待 attachments 表统一处理
+            if (contentType == StreamingChatService.CONTENT_TYPE_TEXT) {
+                ConversationMessage userMsg = new ConversationMessage();
+                userMsg.setConversationId(conversationId);
+                userMsg.setUserId(userId);
+                userMsg.setRole(1);
+                userMsg.setContentType(contentType);
+                userMsg.setTextContent(request.getTextContent() != null ? request.getTextContent() : "");
+                userMsg.setCreateTime(LocalDateTime.now());
+                messageMapper.insert(userMsg);
+                userMsgId = userMsg.getId();
+
+                conversation.setMessageCount(conversation.getMessageCount() + 1);
+                conversation.setLastMessageTime(LocalDateTime.now());
+                conversation.setUpdateTime(LocalDateTime.now());
+                conversationMapper.updateById(conversation);
+            }
+
             ConversationMessage placeholder = new ConversationMessage();
             placeholder.setConversationId(conversationId);
             placeholder.setUserId(userId);
-            placeholder.setRole(request.getRole());
+            placeholder.setRole(2);
             placeholder.setContentType(contentType);
             placeholder.setTextContent("");
             placeholder.setCreateTime(LocalDateTime.now());
             messageMapper.insert(placeholder);
-            Long messageId = placeholder.getId();
+            messageId = placeholder.getId();
+
+            String bufferKey = String.format(RedisKeys.CHAT_STREAM_BUFFER, messageId);
+            Map<String, String> initFields = new HashMap<>();
+            initFields.put("status", "accumulating");
+            initFields.put("conversationId", String.valueOf(conversationId));
+            initFields.put("contentType", String.valueOf(contentType));
+            redisCacheService.putAllHash(bufferKey, initFields);
+            redisCacheService.expire(bufferKey, 30, TimeUnit.MINUTES);
 
             Map<String, Object> startData = new HashMap<>();
             startData.put("messageId", messageId);
@@ -327,163 +255,51 @@ public class ConversationServiceImpl implements ConversationService {
             startData.put("contentType", contentType);
             safeSend(emitter, SseEvent.start(startData));
 
-            String styleFragment = roleStyleProvider != null
-                    ? roleStyleProvider.render(currentRiskLevel(conversationId)) : "";
-            String summary = currentSummary(conversationId);
-            String systemPrompt = buildChatSystemPrompt(styleFragment, summary);
-            String userText = request.getTextContent() == null ? "" : request.getTextContent();
+            Object adapterInput;
+            switch (contentType) {
+                case StreamingChatService.CONTENT_TYPE_VOICE ->
+                        adapterInput = StreamingChatService.decodeBase64(request.getVoiceData());
+                case StreamingChatService.CONTENT_TYPE_FACE ->
+                        adapterInput = StreamingChatService.decodeBase64(request.getFaceData());
+                default ->
+                        adapterInput = request.getTextContent() != null ? request.getTextContent() : "";
+            }
 
-            StringBuilder chatText = new StringBuilder();
+            AtomicLong seq = new AtomicLong(0);
+            StringBuilder accText = new StringBuilder();
+            final Long capturedMessageId = messageId;
+            AtomicLong finalMessageId = new AtomicLong(capturedMessageId);
 
-            // 异步 A: 聊天流
-            CompletableFuture<Void> chatFuture = CompletableFuture.runAsync(() -> {
-                try {
-                    deepSeekAdapter.chatStream(systemPrompt, userText, new StreamingCallback(
-                            chunk -> {
-                                String token = chunk.getToken();
-                                chatText.append(token == null ? "" : token);
-                                Map<String, Object> data = new HashMap<>();
-                                data.put("messageId", messageId);
-                                data.put("token", token);
-                                safeSend(emitter, SseEvent.chunk(data));
-                            },
-                            result -> {
-                                Map<String, Object> data = new HashMap<>();
-                                data.put("messageId", messageId);
-                                data.put("fullText", chatText.toString());
-                                data.put("hasEmotion", false);
-                                safeSend(emitter, SseEvent.interimDone(data));
-                            },
-                            err -> {
-                                log.error("聊天流失败 messageId={}", messageId, err);
-                                safeSend(emitter, SseEvent.error(Map.of(
-                                        "messageId", messageId,
-                                        "code", "CHAT_FAIL",
-                                        "message", err.getMessage() == null ? err.getClass().getSimpleName() : err.getMessage())));
-                                emitter.complete();
-                            }
-                    ));
-                } catch (Exception e) {
-                    log.error("chatStream 调用异常", e);
-                    safeSend(emitter, SseEvent.error(Map.of(
-                            "messageId", messageId,
-                            "code", "CHAT_FAIL",
-                            "message", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())));
-                    emitter.complete();
-                }
-            });
+            StreamingCallback callback = new StreamingCallback(
+                    chunk -> handleChunk(emitter, capturedMessageId, conversationId, contentType, chunk, seq, accText, bufferKey),
+                    result -> handleComplete(emitter, capturedMessageId, conversationId, contentType, result, bufferKey, accText, finalMessageId),
+                    error -> handleError(emitter, capturedMessageId, error)
+            );
 
-            // 异步 B: 指标流
-            CompletableFuture<EmotionMetricsResult> metricsFuture = CompletableFuture.supplyAsync(() ->
-                    emotionMetricsAnalyzer.analyze(userText, summary, lastThreeEmotionTags(conversationId)));
-
-            // 指标完成后补 emotion / risk / done
-            metricsFuture.whenComplete((result, ex) -> {
-                EmotionMetricsResult r = ex != null ? fallbackMetrics() : (result == null ? fallbackMetrics() : result);
-                Map<String, Object> emotionData = new HashMap<>();
-                emotionData.put("messageId", messageId);
-                emotionData.put("emotionType", r.getEmotion());
-                emotionData.put("confidence", r.getConfidence());
-                emotionData.put("analysisSource", r.getSource());
-                emotionData.put("attentionPoints", r.getAttentionPoints());
-                safeSend(emitter, SseEvent.emotion(emotionData));
-
-                Map<String, Object> riskData = new HashMap<>();
-                riskData.put("messageId", messageId);
-                riskData.put("riskLevel", r.getRiskLevel());
-                riskData.put("source", "MODEL");
-                safeSend(emitter, SseEvent.risk(riskData));
-
-                Map<String, Object> doneData = new HashMap<>();
-                doneData.put("messageId", messageId);
-                doneData.put("conversationId", conversationId);
-                doneData.put("contentType", contentType);
-                doneData.put("fullText", chatText.toString());
-                doneData.put("emotionType", r.getEmotion());
-                doneData.put("riskLevel", r.getRiskLevel());
-                safeSend(emitter, SseEvent.done(doneData));
-
-                persistWorker.persistOnDone(messageId);
-                try {
-                    emitter.complete();
-                } catch (IllegalStateException ignore) {
-                }
-            });
-
-            emitter.onCompletion(() -> log.info("SSE 完成 messageId={}", messageId));
+            emitter.onCompletion(() -> log.info("SSE 完成 messageId={}", capturedMessageId));
             emitter.onTimeout(() -> {
-                log.warn("SSE 超时 messageId={}", messageId);
-                safeSend(emitter, SseEvent.error(Map.of("messageId", messageId, "code", "TIMEOUT", "message", "SSE 超时")));
+                log.warn("SSE 超时 messageId={}", capturedMessageId);
+                safeSend(emitter, SseEvent.error(Map.of("messageId", capturedMessageId, "code", "TIMEOUT", "message", "SSE 超时")));
                 emitter.complete();
             });
-            emitter.onError(e -> log.error("SSE 异常 messageId={}", messageId, e));
-        } catch (Exception e) {
-            log.error("streamMessage 两路编排初始化失败", e);
-            sendAndCompleteError(emitter, null, "INIT_FAIL: " + e.getMessage());
-        }
-        return emitter;
-    }
+            Long finalMessageId1 = messageId;
+            emitter.onError(e -> log.error("SSE 异常 messageId={}", finalMessageId1, e));
 
-    private String buildChatSystemPrompt(String styleFragment, String summary) {
-        return """
-                你是资深心理咨询专家。
-
-                [基础设定]
-                - 资深心理咨询从业背景,熟悉 CBT / 正念 / 危机干预基础;
-                - 倾听优先,避免说教;先共情,再回应;
-                - 涉及自伤 / 自杀 / 伤害他人等红线,立即给出求助渠道并报告危机。
-
-                [当前风格]
-                %s
-
-                [会话滚动摘要]
-                %s
-
-                [回复约束]
-                - 自然中文,口语化,分段不超过 3 句一段;
-                - 不输出任何 JSON、不输出指标标签、不输出元数据;
-                - 不重复用户的原话作为开场。
-                """.formatted(styleFragment,
-                summary == null || summary.isBlank() ? "（尚无摘要,这是会话开头）" : summary);
-    }
-
-    private int currentRiskLevel(Long conversationId) {
-        Conversation c = conversationMapper.selectById(conversationId);
-        if (c == null || c.getRiskLevel() == null) return 1;
-        return c.getRiskLevel();
-    }
-
-    private String currentSummary(Long conversationId) {
-        Conversation c = conversationMapper.selectById(conversationId);
-        return c == null ? null : c.getRollingSummary();
-    }
-
-    private List<String> lastThreeEmotionTags(Long conversationId) {
-        List<ConversationMessage> recent = messageMapper.selectRecent(conversationId, 3);
-        List<String> tags = new ArrayList<>();
-        for (ConversationMessage m : recent) {
-            if (m.getEmotionType() != null) tags.add(m.getEmotionType());
-        }
-        return tags;
-    }
-
-    private EmotionMetricsResult fallbackMetrics() {
-        return EmotionMetricsResult.builder()
-                .emotion("neutral")
-                .confidence(0.0)
-                .riskLevel(1)
-                .attentionPoints(new ArrayList<>())
-                .trendKeywords(new ArrayList<>())
-                .source("FALLBACK")
-                .build();
-    }
-
-    /**
-     * 用户消息持久化后由 Controller 调用:异步递增 lastUserMsgCount,触发滚动摘要。
-     */
-    public void afterUserMessagePersisted(Long conversationId) {
-        if (rollingSummaryService != null) {
-            rollingSummaryService.onUserMessagePersisted(conversationId);
+            // 在异步调用前捕获 SaToken token，以便在异步线程中恢复上下文
+            String token = StpUtil.getTokenValue();
+            streamingChatService.dispatch(token, userId, contentType, adapterInput, callback);
+            return emitter;
+        } catch (Exception ex) {
+            log.error("streamMessage 启动失败 conversationId={} userId={}", conversationId, userId, ex);
+            // 进入流式之前的失败：用户消息与占位都作废，避免空文本脏数据
+            if (userMsgId != null) {
+                try { messageMapper.deleteById(userMsgId); } catch (Exception ignore) {}
+            }
+            if (messageId != null) {
+                try { messageMapper.deleteById(messageId); } catch (Exception ignore) {}
+            }
+            sendAndCompleteError(emitter, messageId, "流式消息启动失败");
+            return emitter;
         }
     }
 
@@ -555,8 +371,10 @@ public class ConversationServiceImpl implements ConversationService {
         errData.put("code", "AI_ERROR");
         errData.put("message", error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
         safeSend(emitter, SseEvent.error(errData));
+        // 正常 complete：error 事件已经先发给前端，避免 completeWithError 触发
+        // Tomcat 异步 ERROR 分派（会重跑 Spring Security 整条 filter 链并打一大段堆栈）。
         try {
-            emitter.completeWithError(error);
+            emitter.complete();
         } catch (IllegalStateException ignore) {
         }
     }
@@ -631,5 +449,37 @@ public class ConversationServiceImpl implements ConversationService {
         wrapper.eq("message_id", messageId)
                 .eq("is_deleted", 0);
         return attachmentMapper.selectList(wrapper);
+    }
+
+    @Override
+    @Transactional
+    public boolean deleteMessage(Long conversationId, Long messageId, Long userId) {
+        // Verify the message belongs to this conversation and user
+        QueryWrapper<ConversationMessage> wrapper = new QueryWrapper<>();
+        wrapper.eq("id", messageId)
+               .eq("conversation_id", conversationId)
+               .eq("user_id", userId);
+        ConversationMessage msg = messageMapper.selectOne(wrapper);
+        if (msg == null) {
+            return false;
+        }
+        // Soft delete via MyBatis-Plus @TableLogic
+        messageMapper.deleteById(messageId);
+        return true;
+    }
+
+    @Override
+    @Transactional
+    public int batchDeleteMessages(Long conversationId, List<Long> messageIds, Long userId) {
+        if (messageIds == null || messageIds.isEmpty()) {
+            return 0;
+        }
+        // Use LambdaUpdateWrapper to soft-delete all matching messages in one query
+        return messageMapper.delete(
+            new QueryWrapper<ConversationMessage>()
+                .in("id", messageIds)
+                .eq("conversation_id", conversationId)
+                .eq("user_id", userId)
+        );
     }
 }

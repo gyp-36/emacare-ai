@@ -1,5 +1,7 @@
 package com.emocare.ai.service;
 
+import cn.dev33.satoken.context.mock.SaTokenContextMockUtil;
+import cn.dev33.satoken.stp.StpUtil;
 import com.emocare.ai.adapter.core.EmotionAnalyzer;
 import com.emocare.ai.adapter.core.StreamingCallback;
 import com.emocare.ai.adapter.deepseek.DeepSeekAdapter;
@@ -39,19 +41,31 @@ public class StreamingChatService {
      * 异步分发到对应适配器，调用方通过 callback 接收流式事件
      */
     @Async("taskExecutor")
-    public void dispatch(int contentType, Object input, StreamingCallback callback) {
+    public void dispatch(String token, Long userId, int contentType, Object input, StreamingCallback callback) {
         try {
-            EmotionAnalyzer analyzer = pick(contentType);
-            if (analyzer == null) {
-                callback.onError.accept(new IllegalArgumentException("不支持的 contentType: " + contentType));
-                return;
+            // 在异步线程中恢复 SaToken 上下文
+            if (token != null) {
+                SaTokenContextMockUtil.setMockContext(() -> {
+                    StpUtil.setTokenValueToStorage(token);
+                    doAnalyze(contentType, input, callback);
+                });
+            } else {
+                doAnalyze(contentType, input, callback);
             }
-            log.info("流式分发 contentType={} → {}", contentType, analyzer.getClass().getSimpleName());
-            analyzer.streamAnalyze(callback, input);
         } catch (Exception e) {
             log.error("流式分发失败 contentType={}", contentType, e);
             callback.onError.accept(e);
         }
+    }
+
+    private void doAnalyze(int contentType, Object input, StreamingCallback callback) {
+        EmotionAnalyzer analyzer = pick(contentType);
+        if (analyzer == null) {
+            callback.onError.accept(new IllegalArgumentException("不支持的 contentType: " + contentType));
+            return;
+        }
+        log.info("流式分发 contentType={} → {}", contentType, analyzer.getClass().getSimpleName());
+        analyzer.streamAnalyze(callback, input);
     }
 
     public static byte[] decodeBase64(String base64) {

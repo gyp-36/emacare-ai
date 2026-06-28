@@ -1,6 +1,7 @@
 package com.emocare.ai.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.emocare.ai.dto.request.BatchDeleteMessagesRequest;
 import com.emocare.ai.dto.request.ConversationUpdateRequest;
 import com.emocare.ai.dto.request.CreateConversationRequest;
 import com.emocare.ai.dto.request.MessageAttachmentRequest;
@@ -14,6 +15,7 @@ import com.emocare.ai.entity.MessageAttachment;
 import com.emocare.ai.enums.RiskLevel;
 import com.emocare.ai.security.SecurityUtils;
 import com.emocare.ai.service.ConversationService;
+import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -194,6 +196,33 @@ public class ConversationController {
             .map(this::toMessageAttachmentVO)
             .collect(Collectors.toList());
         return Result.success(voList);
+    }
+
+    /**
+     * 删除单条消息（软删除）
+     */
+    @DeleteMapping("/{id}/message/{messageId}")
+    public Result<Void> deleteMessage(
+            @PathVariable Long id,
+            @PathVariable Long messageId) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        boolean success = conversationService.deleteMessage(id, messageId, userId);
+        if (!success) {
+            return Result.error("消息不存在或无权操作");
+        }
+        return Result.success(null);
+    }
+
+    /**
+     * 批量删除消息
+     */
+    @PostMapping("/{id}/message/batch-delete")
+    public Result<Integer> batchDeleteMessages(
+            @PathVariable Long id,
+            @Valid @RequestBody BatchDeleteMessagesRequest request) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        int count = conversationService.batchDeleteMessages(id, request.getIds(), userId);
+        return Result.success(count);
     }
 
     // ==================== 实体转 VO ====================

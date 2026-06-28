@@ -15,11 +15,23 @@ spring:
     redis:
       host: localhost
       port: 6379
+      password:
+      database: 0
+      timeout: 5000ms
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+          max-wait: -1ms
 
   ai:
     openai:
       api-key: sk-9e03a87f89664f628112541035fb98d0
       base-url: https://api.deepseek.com
+      chat:
+        options:
+          model: deepseek-v4-flash
 
 # 【新增】AI 服务密钥配置
 ai:
@@ -39,6 +51,11 @@ ai:
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
   type-aliases-package: com.emocare.ai.entity
+  global-config:
+    db-config:
+      logic-delete-field: isDeleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
   configuration:
     map-underscore-to-camel-case: true
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
@@ -51,12 +68,30 @@ jwt:
 logging:
   level:
     com.emocare.ai: DEBUG
+    cn.dev33: DEBUG
+
+# Sa-Token 配置
+sa-token:
+  # token 有效期（单位：秒），24小时
+  timeout: 86400
+  # 是否允许同一账号并发登录
+  is-concurrent: true
+  # 同一账号最大登录数量，-1表示不限制
+  max-login-count: -1
+  # 是否输出操作日志
+  is-log: true
+  # 是否从 cookie 中读取 token
+  is-read-cookie: false
+  # 是否从 header 中读取 token
+  is-read-header: true
+  # 是否自动刷新 token（临近过期时自动续期）
+  is-auto-refresh: true
 
 # MinIO 对象存储配置
 minio:
   endpoint: http://localhost:9000
-  access-key: ${MINIO_ACCESS_KEY}
-  secret-key: ${MINIO_SECRET_KEY}
+  access-key: fxi4gu1cutMa6JYYcv6z
+  secret-key: MMv6qHhMRKjtcAAWkH6hFbCttpuQahmRVRV3Rgf1
   bucket: emocare
   secure: false
 
