@@ -1,35 +1,9 @@
 import axios from 'axios'
 
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: '/',
   timeout: 30000
 })
-
-// JWT 解析函数
-function parseJwt(token) {
-  try {
-    const base64Url = token.split('.')[1]
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split('')
-        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join('')
-    )
-    return JSON.parse(jsonPayload)
-  } catch {
-    return null
-  }
-}
-
-// 检查 token 是否过期（提前 5 分钟判定为过期）
-function isTokenExpired(token) {
-  if (!token) return true
-  const payload = parseJwt(token)
-  if (!payload || !payload.exp) return true
-  const now = Date.now() / 1000
-  return payload.exp - 300 < now // 提前 5 分钟
-}
 
 // 清除 token 并重定向
 function clearTokenAndRedirect() {
@@ -46,15 +20,9 @@ api.interceptors.request.use(
     }
 
     const token = localStorage.getItem('token')
-
-    // 检查 token 是否过期
-    if (isTokenExpired(token)) {
-      clearTokenAndRedirect()
-      return Promise.reject(new Error('Token expired'))
-    }
-
     if (token) {
-      config.headers.Authorization = `Bearer ${token}`
+      // Sa-Token 默认从 header 中读取 token，key 为 "satoken"
+      config.headers['satoken'] = token
     }
     return config
   },

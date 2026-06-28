@@ -11,6 +11,21 @@ export const emotionApi = {
   // 获取情绪历史
   getHistory: (params) => api.get('/emotion/history', { params }),
 
+  // 智能混合分析
+  analyze: (data) => api.post('/emotion/analyze', data),
+
+  // 手动触发分析
+  manualAnalyze: (data) => api.post('/emotion/manual-analyze', data),
+
+  // 获取会话情绪统计
+  getSessionStats: (conversationId) => api.get(`/emotion/session/${conversationId}/stats`),
+
+  // 获取会话汇总
+  getSessionSummary: (conversationId) => api.get(`/emotion/session/${conversationId}/summary`),
+
+  // 获取报告列表
+  getReportList: (params) => api.get('/report/list', { params }),
+
   // 获取周报
   getWeeklyReport: () => api.post('/report/weekly'),
 
