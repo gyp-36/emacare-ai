@@ -1,0 +1,119 @@
+package com.emocare.ai.service;
+
+import com.emocare.ai.constant.RedisKeys;
+import com.emocare.ai.entity.Conversation;
+import com.emocare.ai.entity.ConversationMessage;
+import com.emocare.ai.mapper.ConversationMapper;
+import com.emocare.ai.mapper.ConversationMessageMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Component;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * 异步落库 Worker
+ * 流式 done 事件触发：从 Redis 读取累积字段 → UPDATE ec_conversation_message → UPDATE ec_conversation
+ */
+@Slf4j
+@Component
+public class MessagePersistWorker {
+
+    private final RedisCacheService redis;
+    private final ConversationMessageMapper messageMapper;
+    private final ConversationMapper conversationMapper;
+
+    public MessagePersistWorker(RedisCacheService redis,
+                                 ConversationMessageMapper messageMapper,
+                                 ConversationMapper conversationMapper) {
+        this.redis = redis;
+        this.messageMapper = messageMapper;
+        this.conversationMapper = conversationMapper;
+    }
+
+    @Async("taskExecutor")
+    public void persistOnDone(Long messageId) {
+        if (messageId == null) return;
+
+        String lockKey = String.format(RedisKeys.CHAT_STREAM_LOCK, messageId);
+        String token = UUID.randomUUID().toString();
+        if (!Boolean.TRUE.equals(redis.setIfAbsent(lockKey, token, 30, java.util.concurrent.TimeUnit.SECONDS))) {
+            log.info("messageId={} 正在落库或已落库，跳过", messageId);
+            return;
+        }
+
+        try {
+            String bufferKey = String.format(RedisKeys.CHAT_STREAM_BUFFER, messageId);
+            Map<Object, Object> buffer = redis.getAllHash(bufferKey);
+            if (buffer == null || buffer.isEmpty()) {
+                log.warn("messageId={} 缓冲为空，无内容可落库", messageId);
+                return;
+            }
+
+            String fullText = str(buffer.get("text"));
+            String emotionType = str(buffer.get("emotionType"));
+            String confidenceStr = str(buffer.get("confidence"));
+            String riskLevelStr = str(buffer.get("riskLevel"));
+            String analysisSource = str(buffer.get("analysisSource"));
+            String conversationIdStr = str(buffer.get("conversationId"));
+
+            ConversationMessage update = new ConversationMessage();
+            update.setId(messageId);
+            update.setTextContent(fullText);
+            update.setEmotionType(emotionType);
+            if (confidenceStr != null) {
+                try {
+                    update.setEmotionConfidence(new BigDecimal(confidenceStr));
+                } catch (NumberFormatException ignore) {
+                }
+            }
+            if (riskLevelStr != null) {
+                try {
+                    update.setRiskLevel(Integer.parseInt(riskLevelStr));
+                } catch (NumberFormatException ignore) {
+                }
+            }
+            update.setAnalysisSource(analysisSource);
+            messageMapper.updateById(update);
+            log.info("messageId={} 消息字段已更新：emotion={}, risk={}", messageId, emotionType, riskLevelStr);
+
+            if (conversationIdStr != null) {
+                try {
+                    Long conversationId = Long.parseLong(conversationIdStr);
+                    Conversation conv = conversationMapper.selectById(conversationId);
+                    if (conv != null) {
+                        conv.setMessageCount(conv.getMessageCount() + 1);
+                        conv.setLastMessageTime(LocalDateTime.now());
+                        if (emotionType != null) {
+                            conv.setEmotionType(emotionType);
+                        }
+                        if (riskLevelStr != null) {
+                            try {
+                                conv.setRiskLevel(Integer.parseInt(riskLevelStr));
+                            } catch (NumberFormatException ignore) {
+                            }
+                        }
+                        conv.setUpdateTime(LocalDateTime.now());
+                        conversationMapper.updateById(conv);
+                        log.info("conversationId={} 聚合字段已更新", conversationId);
+                    }
+                } catch (NumberFormatException ignore) {
+                }
+            }
+
+            redis.delete(bufferKey);
+            log.info("messageId={} 落库完成，缓冲已清理", messageId);
+        } catch (Exception e) {
+            log.error("messageId={} 异步落库失败", messageId, e);
+        } finally {
+            redis.delete(lockKey);
+        }
+    }
+
+    private String str(Object o) {
+        return o == null ? null : o.toString();
+    }
+}

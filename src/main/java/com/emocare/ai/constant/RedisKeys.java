@@ -37,4 +37,12 @@ public final class RedisKeys {
     public static final String CONVERSATION_HISTORY = "conversation:history:%d";
     public static final String USER_CONVERSATION_LIST = "conversation:user:%d:list";
     public static final String CONVERSATION_CONTEXT = "conversation:context:%d";
+
+    // ==================== 流式消息缓冲 ====================
+
+    /** Hash：累积 token + 情绪结果 + 状态，TTL 30 分钟 */
+    public static final String CHAT_STREAM_BUFFER = "chat:stream:buffer:%d";
+
+    /** String：落库幂等锁，SET NX EX 30s */
+    public static final String CHAT_STREAM_LOCK = "chat:stream:lock:%d";
 }
