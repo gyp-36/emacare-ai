@@ -117,16 +117,16 @@
               <div class="info-value" v-if="!isEditing">{{ getGenderText(form.gender) }}</div>
               <div class="gender-selector" v-else>
                 <label class="radio-item">
-                  <input type="radio" v-model="tempForm.gender" value="male"/>
+                  <input type="radio" v-model="tempForm.gender" :value="Gender.UNDEFINED"/>
+                  <span class="radio-label">保密</span>
+                </label>
+                <label class="radio-item">
+                  <input type="radio" v-model="tempForm.gender" :value="Gender.MALE"/>
                   <span class="radio-label">男</span>
                 </label>
                 <label class="radio-item">
-                  <input type="radio" v-model="tempForm.gender" value="female"/>
+                  <input type="radio" v-model="tempForm.gender" :value="Gender.FEMALE"/>
                   <span class="radio-label">女</span>
-                </label>
-                <label class="radio-item">
-                  <input type="radio" v-model="tempForm.gender" value="secret"/>
-                  <span class="radio-label">保密</span>
                 </label>
               </div>
             </div>
@@ -134,8 +134,8 @@
             <!-- 生日 -->
             <div class="info-row">
               <label class="info-label">生日</label>
-              <div class="info-value" v-if="!isEditing">{{ form.birthday || '-' }}</div>
-              <input v-else type="date" v-model="tempForm.birthday" class="info-input"/>
+              <div class="info-value" v-if="!isEditing">{{ form.birthDate || '-' }}</div>
+              <input v-else type="date" v-model="tempForm.birthDate" class="info-input"/>
             </div>
 
             <!-- 城市 -->
@@ -145,11 +145,11 @@
               <input v-else type="text" v-model="tempForm.city" class="info-input" placeholder="请输入所在城市"/>
             </div>
 
-            <!-- 个人签名 -->
+            <!-- 个人简介 -->
             <div class="info-row info-row-signature">
-              <label class="info-label">签名档</label>
-              <div class="info-value signature-value" v-if="!isEditing">{{ form.signature || '-' }}</div>
-              <textarea v-else v-model="tempForm.signature" class="info-input signature-input" placeholder="请输入个人签名" rows="2"/>
+              <label class="info-label">个人简介</label>
+              <div class="info-value signature-value" v-if="!isEditing">{{ form.bio || '-' }}</div>
+              <textarea v-else v-model="tempForm.bio" class="info-input signature-input" placeholder="请输入个人简介(最多 500 字)" rows="2" maxlength="500"/>
             </div>
           </div>
         </div>
@@ -272,16 +272,14 @@ const avatarInput = ref(null)
 // 表单数据
 const form = reactive({
   username: '',
-  nickname: '',
-  gender: '',
-  birthday: '',
+  gender: null,
+  birthDate: '',
   city: '',
-  signature: '',
+  bio: '',
   phone: '',
   email: '',
   avatar: '',
   emergencyContact: '',
-  emergencyRelation: '',
   emergencyPhone: ''
 })
 
@@ -302,12 +300,15 @@ onMounted(async () => {
 // 加载表单数据
 const loadFormData = () => {
   form.username = userStore.username || ''
+  form.gender = userStore.gender ?? null
+  form.birthDate = userStore.birthDate || ''
+  form.bio = userStore.bio || ''
+  form.city = userStore.city || ''
   form.phone = userStore.phone || ''
   form.email = userStore.email || ''
   form.avatar = userStore.avatar || ''
   form.emergencyContact = userStore.emergencyContact || ''
   form.emergencyPhone = userStore.emergencyPhone || ''
-  form.emergencyRelation = userStore.emergencyRelation || ''
 }
 
 // 工具函数
@@ -316,10 +317,10 @@ const getInitials = (name) => {
   return name.charAt(0).toUpperCase()
 }
 
-const getGenderText = (gender) => {
-  const map = { male: '男', female: '女', secret: '保密' }
-  return map[gender] || '-'
-}
+const Gender = { UNDEFINED: 0, MALE: 1, FEMALE: 2 }
+const GENDER_TEXT_MAP = { 0: '保密', 1: '男', 2: '女' }
+
+const getGenderText = (gender) => GENDER_TEXT_MAP[gender] || '-'
 
 const maskPhone = (phone) => {
   if (!phone) return '-'
@@ -346,15 +347,13 @@ const handleSave = async () => {
   try {
     await userApi.updateProfile({
       username: tempForm.username,
-      nickname: tempForm.nickname,
       gender: tempForm.gender,
-      birthday: tempForm.birthday,
+      birthDate: tempForm.birthDate,
       city: tempForm.city,
-      signature: tempForm.signature,
+      bio: tempForm.bio,
       phone: tempForm.phone,
       email: tempForm.email,
       emergencyContact: tempForm.emergencyContact,
-      emergencyRelation: tempForm.emergencyRelation,
       emergencyPhone: tempForm.emergencyPhone
     })
     Object.assign(form, tempForm)
