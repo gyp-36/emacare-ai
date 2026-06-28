@@ -35,3 +35,4 @@ config.yaml
 *.sql
 !/sql/
 !src/main/resources/sql/init.sql
+!src/main/resources/sql/V*.sql
