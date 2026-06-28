@@ -1,5 +1,6 @@
 package com.emocare.ai.dto.response;
 
+import com.emocare.ai.enums.ErrorCode;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -17,9 +18,13 @@ public class Result<T> {
     private int code;
     private String message;
     private T data;
-    private Long page;   // 当前页码
-    private Long size;   // 每页大小
-    private Long total;  // 总记录数
+    private Long page;
+    private Long size;
+    private Long total;
+
+    public static <T> Result<T> success() {
+        return new Result<>(200, "success", null, null, null, null);
+    }
 
     public static <T> Result<T> success(T data) {
         return new Result<>(200, "success", data, null, null, null);
@@ -29,12 +34,20 @@ public class Result<T> {
         return new Result<>(200, message, data, null, null, null);
     }
 
-    public static <T> Result<T> error(String message) {
-        return new Result<>(500, message, null, null, null, null);
+    public static <T> Result<T> error(ErrorCode errorCode) {
+        return new Result<>(errorCode.getCode(), errorCode.getMessage(), null, null, null, null);
+    }
+
+    public static <T> Result<T> error(ErrorCode errorCode, String message) {
+        return new Result<>(errorCode.getCode(), message, null, null, null, null);
     }
 
     public static <T> Result<T> error(int code, String message) {
         return new Result<>(code, message, null, null, null, null);
+    }
+
+    public static <T> Result<T> error(String message) {
+        return new Result<>(500, message, null, null, null, null);
     }
 
     /**
