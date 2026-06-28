@@ -28,6 +28,10 @@ config.yaml
 
 # Docs (not tracked in version control)
 /docs/
-
+/test/
+/frontend/node_modules
 *.py
 *.json
+*.sql
+!/sql/
+!src/main/resources/sql/init.sql
