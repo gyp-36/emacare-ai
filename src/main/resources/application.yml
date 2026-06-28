@@ -59,3 +59,21 @@ minio:
   secret-key: ${MINIO_SECRET_KEY}
   bucket: emocare
   secure: false
+
+# 资深心理专家聊天 + 上下文驱动情绪指标
+emocare:
+  role-style:
+    enabled: true
+    by-risk:
+      low:      classpath:role-style/empathy.md
+      medium:   classpath:role-style/cognitive.md
+      high:     classpath:role-style/coach.md
+      crisis:   classpath:role-style/crisis.md
+  rolling-summary:
+    enabled: true
+    trigger-every: 5
+    max-chars: 800
+  metrics:
+    timeout-ms: 5000
+    fallback-emotion: neutral
+    fallback-confidence: 0.0
