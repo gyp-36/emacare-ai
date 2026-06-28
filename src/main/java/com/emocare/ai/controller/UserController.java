@@ -9,6 +9,7 @@ import com.emocare.ai.security.SecurityUtils;
 import com.emocare.ai.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -17,7 +18,7 @@ import java.util.Map;
  * 用户控制器
  */
 @RestController
-@RequestMapping("/api/user")
+@RequestMapping("/user")
 public class UserController {
 
     private final UserService userService;
@@ -33,11 +34,15 @@ public class UserController {
     }
 
     @PostMapping("/login")
-    public Result<Map<String, Object>> login(@Valid @RequestBody LoginRequest request) {
+    public Result<String> login(@Valid @RequestBody LoginRequest request) {
         String token = userService.login(request);
-        Map<String, Object> data = new HashMap<>();
-        data.put("token", token);
-        return Result.success("登录成功", data);
+        return Result.success("登录成功", token);
+    }
+
+    @PostMapping("/logout")
+    public Result<Void> logout() {
+        userService.logout();
+        return Result.success("登出成功", null);
     }
 
     @GetMapping("/info")
@@ -55,5 +60,12 @@ public class UserController {
         Long userId = SecurityUtils.getCurrentUserId();
         User user = userService.updateProfile(userId, request);
         return Result.success("更新成功", user);
+    }
+
+    @PostMapping("/avatar")
+    public Result<String> uploadAvatar(@RequestParam("file") MultipartFile file) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        String avatarUrl = userService.uploadAvatar(userId, file);
+        return Result.success("头像上传成功", avatarUrl);
     }
 }

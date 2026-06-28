@@ -2,6 +2,7 @@ package com.emocare.ai.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.emocare.ai.chain.EmotionContext;
 import com.emocare.ai.entity.Conversation;
 import com.emocare.ai.entity.ConversationMessage;
 import com.emocare.ai.entity.MessageAttachment;
@@ -9,9 +10,11 @@ import com.emocare.ai.mapper.ConversationMapper;
 import com.emocare.ai.mapper.ConversationMessageMapper;
 import com.emocare.ai.mapper.MessageAttachmentMapper;
 import com.emocare.ai.service.ConversationService;
+import com.emocare.ai.service.EmotionAnalysisService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -24,13 +27,16 @@ public class ConversationServiceImpl implements ConversationService {
     private final ConversationMapper conversationMapper;
     private final ConversationMessageMapper messageMapper;
     private final MessageAttachmentMapper attachmentMapper;
+    private final EmotionAnalysisService analysisService;
 
     public ConversationServiceImpl(ConversationMapper conversationMapper,
                                   ConversationMessageMapper messageMapper,
-                                  MessageAttachmentMapper attachmentMapper) {
+                                  MessageAttachmentMapper attachmentMapper,
+                                  EmotionAnalysisService analysisService) {
         this.conversationMapper = conversationMapper;
         this.messageMapper = messageMapper;
         this.attachmentMapper = attachmentMapper;
+        this.analysisService = analysisService;
     }
 
     @Override
@@ -67,12 +73,17 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     @Transactional
-    public Conversation updateConversationStatus(Long conversationId, Long userId, Integer status) {
+    public Conversation updateConversation(Long conversationId, Long userId, String title, Integer status) {
         Conversation conversation = getConversation(conversationId, userId);
         if (conversation == null) {
             return null;
         }
-        conversation.setStatus(status);
+        if (title != null) {
+            conversation.setTitle(title);
+        }
+        if (status != null) {
+            conversation.setStatus(status);
+        }
         conversation.setUpdateTime(LocalDateTime.now());
         conversationMapper.updateById(conversation);
         return conversation;
@@ -86,25 +97,20 @@ public class ConversationServiceImpl implements ConversationService {
             return false;
         }
 
-        conversation.setIsDeleted(1);
-        conversation.setUpdateTime(LocalDateTime.now());
-        conversationMapper.updateById(conversation);
+        // 使用逻辑删除
+        conversationMapper.deleteById(conversationId);
 
         QueryWrapper<ConversationMessage> msgWrapper = new QueryWrapper<>();
         msgWrapper.eq("conversation_id", conversationId)
                   .eq("user_id", userId);
         List<ConversationMessage> messages = messageMapper.selectList(msgWrapper);
         for (ConversationMessage msg : messages) {
-            msg.setIsDeleted(1);
-            messageMapper.updateById(msg);
-
+            // 删除消息的所有附件
             QueryWrapper<MessageAttachment> attWrapper = new QueryWrapper<>();
             attWrapper.eq("message_id", msg.getId());
-            List<MessageAttachment> attachments = attachmentMapper.selectList(attWrapper);
-            for (MessageAttachment att : attachments) {
-                att.setIsDeleted(1);
-                attachmentMapper.updateById(att);
-            }
+            attachmentMapper.delete(attWrapper);
+            // 使用逻辑删除消息
+            messageMapper.deleteById(msg.getId());
         }
 
         return true;
@@ -120,25 +126,42 @@ public class ConversationServiceImpl implements ConversationService {
             return null;
         }
 
+        // 如果前端未传入分析结果，自动进行智能混合分析
+        String finalEmotionType = emotionType;
+        Double finalEmotionConfidence = emotionConfidence;
+        Integer finalRiskLevel = riskLevel;
+        String analysisSource = null;
+
+        if (textContent != null && !textContent.isEmpty() && emotionType == null) {
+            EmotionContext context = analysisService.analyze(userId, conversationId, textContent, null, null);
+            finalEmotionType = context.getFusedEmotion();
+            if (context.getTextResult() != null) {
+                finalEmotionConfidence = context.getTextResult().getConfidence();
+            }
+            finalRiskLevel = context.getRiskLevel().getCode();
+            analysisSource = context.getAnalysisSource();
+        }
+
         ConversationMessage message = new ConversationMessage();
         message.setConversationId(conversationId);
         message.setUserId(userId);
         message.setRole(role);
         message.setContentType(contentType);
         message.setTextContent(textContent);
-        message.setEmotionType(emotionType);
-        message.setEmotionConfidence(emotionConfidence != null ? new java.math.BigDecimal(emotionConfidence.toString()) : null);
-        message.setRiskLevel(riskLevel);
+        message.setEmotionType(finalEmotionType);
+        message.setEmotionConfidence(finalEmotionConfidence != null ? BigDecimal.valueOf(finalEmotionConfidence) : null);
+        message.setRiskLevel(finalRiskLevel);
+        message.setAnalysisSource(analysisSource);
         message.setCreateTime(LocalDateTime.now());
         messageMapper.insert(message);
 
         conversation.setMessageCount(conversation.getMessageCount() + 1);
         conversation.setLastMessageTime(LocalDateTime.now());
-        if (emotionType != null) {
-            conversation.setEmotionType(emotionType);
+        if (finalEmotionType != null) {
+            conversation.setEmotionType(finalEmotionType);
         }
-        if (riskLevel != null) {
-            conversation.setRiskLevel(riskLevel);
+        if (finalRiskLevel != null) {
+            conversation.setRiskLevel(finalRiskLevel);
         }
         conversation.setUpdateTime(LocalDateTime.now());
         conversationMapper.updateById(conversation);

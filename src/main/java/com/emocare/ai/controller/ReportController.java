@@ -17,7 +17,7 @@ import java.util.stream.Collectors;
  * 报告控制器
  */
 @RestController
-@RequestMapping("/api/report")
+@RequestMapping("/report")
 public class ReportController {
 
     private final ReportService reportService;

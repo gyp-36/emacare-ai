@@ -26,9 +26,9 @@ public interface ConversationService {
     Conversation getConversation(Long conversationId, Long userId);
 
     /**
-     * 更新对话状态
+     * 更新对话（标题、状态）
      */
-    Conversation updateConversationStatus(Long conversationId, Long userId, Integer status);
+    Conversation updateConversation(Long conversationId, Long userId, String title, Integer status);
 
     /**
      * 删除对话（软删除）

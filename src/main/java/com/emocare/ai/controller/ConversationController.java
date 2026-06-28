@@ -1,6 +1,10 @@
 package com.emocare.ai.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.emocare.ai.dto.request.ConversationUpdateRequest;
+import com.emocare.ai.dto.request.CreateConversationRequest;
+import com.emocare.ai.dto.request.MessageAttachmentRequest;
+import com.emocare.ai.dto.request.SendMessageRequest;
 import com.emocare.ai.dto.response.PageVO;
 import com.emocare.ai.dto.response.Result;
 import com.emocare.ai.dto.vo.*;
@@ -20,7 +24,7 @@ import java.util.stream.Collectors;
  * 对话控制器
  */
 @RestController
-@RequestMapping("/api/conversation")
+@RequestMapping("/conversation")
 public class ConversationController {
 
     private final ConversationService conversationService;
@@ -32,18 +36,17 @@ public class ConversationController {
     /**
      * 创建新对话
      */
-    @PostMapping
-    public Result<ConversationVO> createConversation(@RequestBody java.util.Map<String, Object> request) {
+    @PostMapping("/create")
+    public Result<ConversationVO> createConversation(@RequestBody CreateConversationRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
-        String title = (String) request.get("title");
-        Conversation conversation = conversationService.createConversation(userId, title);
+        Conversation conversation = conversationService.createConversation(userId, request.getTitle());
         return Result.success(toConversationVO(conversation));
     }
 
     /**
      * 获取对话列表（分页）
      */
-    @GetMapping
+    @GetMapping("/list")
     public Result<PageVO<ConversationVO>> getConversationList(
             @RequestParam(required = false, defaultValue = "1") int page,
             @RequestParam(required = false, defaultValue = "10") int size) {
@@ -78,15 +81,14 @@ public class ConversationController {
     }
 
     /**
-     * 更新对话状态
+     * 更新对话
      */
     @PutMapping("/{id}")
-    public Result<ConversationVO> updateConversationStatus(
+    public Result<ConversationVO> updateConversation(
             @PathVariable Long id,
-            @RequestBody java.util.Map<String, Object> request) {
+            @RequestBody ConversationUpdateRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
-        Integer status = (Integer) request.get("status");
-        Conversation conversation = conversationService.updateConversationStatus(id, userId, status);
+        Conversation conversation = conversationService.updateConversation(id, userId, request.getTitle(), request.getStatus());
         if (conversation == null) {
             return Result.error("对话不存在");
         }
@@ -108,23 +110,17 @@ public class ConversationController {
 
     /**
      * 发送消息
+     * 支持自动情绪分析：如果前端未传入分析结果，后端自动进行智能混合分析
      */
     @PostMapping("/{id}/message")
     public Result<ConversationMessageVO> sendMessage(
             @PathVariable Long id,
-            @RequestBody java.util.Map<String, Object> request) {
+            @RequestBody SendMessageRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
-        Integer role = (Integer) request.get("role");
-        Integer contentType = (Integer) request.get("contentType");
-        String textContent = (String) request.get("textContent");
-        String emotionType = (String) request.get("emotionType");
-        Double emotionConfidence = request.get("emotionConfidence") != null
-            ? Double.parseDouble(request.get("emotionConfidence").toString()) : null;
-        Integer riskLevel = (Integer) request.get("riskLevel");
 
         ConversationMessage message = conversationService.sendMessage(
-                id, userId, role, contentType, textContent,
-                emotionType, emotionConfidence, riskLevel);
+                id, userId, request.getRole(), request.getContentType(), request.getTextContent(),
+                request.getEmotionType(), request.getEmotionConfidence(), request.getRiskLevel());
 
         if (message == null) {
             return Result.error("对话不存在");
@@ -163,17 +159,12 @@ public class ConversationController {
     @PostMapping("/message/{messageId}/attachment")
     public Result<MessageAttachmentVO> addAttachment(
             @PathVariable Long messageId,
-            @RequestBody java.util.Map<String, Object> request) {
+            @RequestBody MessageAttachmentRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
-        Integer fileType = (Integer) request.get("fileType");
-        String fileUrl = (String) request.get("fileUrl");
-        String fileName = (String) request.get("fileName");
-        Long fileSize = request.get("fileSize") != null
-            ? Long.parseLong(request.get("fileSize").toString()) : null;
-        Integer duration = (Integer) request.get("duration");
 
         MessageAttachment attachment = conversationService.addAttachment(
-                messageId, userId, fileType, fileUrl, fileName, fileSize, duration);
+                messageId, userId, request.getFileType(), request.getFileUrl(),
+                request.getFileName(), request.getFileSize(), request.getDuration());
 
         return Result.success(toMessageAttachmentVO(attachment));
     }

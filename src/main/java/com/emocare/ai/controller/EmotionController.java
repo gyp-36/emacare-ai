@@ -3,6 +3,8 @@ package com.emocare.ai.controller;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.emocare.ai.chain.EmotionContext;
 import com.emocare.ai.dto.request.EmotionAnalysisRequest;
+import com.emocare.ai.dto.request.ManualAnalyzeRequest;
+import com.emocare.ai.dto.request.TextAnalysisRequest;
 import com.emocare.ai.dto.response.EmotionAnalysisResponse;
 import com.emocare.ai.dto.response.PageVO;
 import com.emocare.ai.dto.response.Result;
@@ -24,7 +26,7 @@ import java.util.stream.Collectors;
  * 情绪分析控制器
  */
 @RestController
-@RequestMapping("/api/emotion")
+@RequestMapping("/emotion")
 public class EmotionController {
 
     private final EmotionService emotionService;
@@ -92,10 +94,9 @@ public class EmotionController {
     }
 
     @PostMapping("/text")
-    public Result<TextAnalysisVO> analyzeText(@RequestBody java.util.Map<String, Object> request) {
+    public Result<TextAnalysisVO> analyzeText(@RequestBody TextAnalysisRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
-        String textContent = (String) request.get("textContent");
-        EmotionContext result = emotionService.analyzeText(userId, textContent);
+        EmotionContext result = emotionService.analyzeText(userId, request.getTextContent());
 
         TextAnalysisVO vo = TextAnalysisVO.builder()
             .fusedEmotion(result.getFusedEmotion())
@@ -110,10 +111,9 @@ public class EmotionController {
     }
 
     @PostMapping("/fuse")
-    public Result<FuseAnalysisVO> fuse(@RequestBody java.util.Map<String, Object> request) {
+    public Result<FuseAnalysisVO> fuse(@RequestBody TextAnalysisRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
-        String textContent = (String) request.get("textContent");
-        EmotionContext result = emotionService.fuseAnalyze(userId, textContent, null, null);
+        EmotionContext result = emotionService.fuseAnalyze(userId, request.getTextContent(), null, null);
 
         FuseAnalysisVO vo = FuseAnalysisVO.builder()
             .fusedEmotion(result.getFusedEmotion())
@@ -193,16 +193,11 @@ public class EmotionController {
      * 手动触发时间段分析
      */
     @PostMapping("/manual-analyze")
-    public Result<ManualAnalyzeVO> manualAnalyze(@RequestBody java.util.Map<String, Object> request) {
+    public Result<ManualAnalyzeVO> manualAnalyze(@RequestBody ManualAnalyzeRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
 
-        String startTimeStr = (String) request.get("startTime");
-        String endTimeStr = (String) request.get("endTime");
-
-        java.time.LocalDateTime startTime = java.time.LocalDateTime.parse(startTimeStr);
-        java.time.LocalDateTime endTime = java.time.LocalDateTime.parse(endTimeStr);
-
-        var report = sessionSummaryService.generateCustomSummary(userId, startTime, endTime);
+        var report = sessionSummaryService.generateCustomSummary(
+            userId, request.getStartTime(), request.getEndTime());
 
         ManualAnalyzeVO vo = null;
         if (report != null) {
