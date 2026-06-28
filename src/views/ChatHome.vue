@@ -37,15 +37,8 @@
         </div>
       </div>
 
-      <!-- 聊天消息区 -->
-      <div class="chat-messages-container">
-        <ChatMessages />
-      </div>
-
-      <!-- 输入区 -->
-      <div class="chat-input-container">
-        <ChatInput :sending="sending" @send="handleSend" @cancel="handleCancel" />
-      </div>
+      <!-- 聊天面板(消息 + 输入) -->
+      <ChatPanel :sending="sending" @send="handleSend" @cancel="handleCancel" />
     </main>
 
     <!-- 手动分析对话框 -->
@@ -100,8 +93,7 @@ import { ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useConversationStore } from '@/stores/conversation'
 import ConversationSidebar from '@/components/chat/ConversationSidebar.vue'
-import ChatMessages from '@/components/chat/ChatMessages.vue'
-import ChatInput from '@/components/chat/ChatInput.vue'
+import ChatPanel from '@/components/chat/ChatPanel.vue'
 
 const conversationStore = useConversationStore()
 const sending = ref(false)
@@ -142,32 +134,61 @@ const handleManualAnalyze = async () => {
 // 发送消息
 const handleSend = async (data) => {
   sending.value = true
-
   try {
-    let content = ''
-    const attachments = {}
-
     if (data.type === 'voice') {
-      content = data.transcript || '[语音消息]'
-      attachments.audio = data.blob
+      const voiceData = data.blob ? await blobToBase64(data.blob) : null
+      await conversationStore.sendMessage({
+        contentType: 2,
+        textContent: data.transcript || '',
+        voiceData,
+        role: 1,
+        attachments: data.blob ? { audio: URL.createObjectURL(data.blob) } : {}
+      })
     } else if (data.type === 'expression') {
-      content = `[表情识别: ${data.emotionResult?.label || '未知'}]`
-      attachments.expression = data.emotionResult
-      attachments.expressionImage = data.image
+      const faceData = data.image ? await dataUrlToBase64(data.image) : null
+      await conversationStore.sendMessage({
+        contentType: 3,
+        textContent: data.emotionResult?.label ? `[表情识别: ${data.emotionResult.label}]` : '',
+        faceData,
+        role: 1,
+        attachments: {
+          expression: data.emotionResult,
+          expressionImage: data.image
+        }
+      })
     } else {
-      content = data.content || ''
-      if (data.images?.length) {
-        attachments.images = data.images
-      }
-      if (data.audio) {
-        attachments.audio = data.audio
-      }
+      await conversationStore.sendMessage({
+        contentType: 1,
+        textContent: data.content || '',
+        role: 1,
+        attachments: {
+          ...(data.images?.length ? { images: data.images } : {}),
+          ...(data.audio ? { audio: data.audio } : {})
+        }
+      })
     }
-
-    await conversationStore.sendMessage(content, attachments)
   } finally {
     sending.value = false
   }
+}
+
+// Blob -> 纯 base64（去掉 data:...;base64, 前缀，符合后端 voiceData 期望）
+const blobToBase64 = (blob) => new Promise((resolve, reject) => {
+  const reader = new FileReader()
+  reader.onload = () => {
+    const result = reader.result || ''
+    const idx = String(result).indexOf(',')
+    resolve(idx >= 0 ? String(result).slice(idx + 1) : String(result))
+  }
+  reader.onerror = () => reject(reader.error)
+  reader.readAsDataURL(blob)
+})
+
+// dataURL -> 纯 base64
+const dataUrlToBase64 = (dataUrl) => {
+  if (!dataUrl) return null
+  const idx = dataUrl.indexOf(',')
+  return idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl
 }
 
 // 取消
@@ -256,16 +277,6 @@ const clearConversation = async () => {
 
 .toolbar-actions .el-button:hover {
   color: var(--color-accent);
-}
-
-.chat-messages-container {
-  flex: 1;
-  overflow: hidden;
-  min-height: 0;
-}
-
-.chat-input-container {
-  flex-shrink: 0;
 }
 
 /* 分析对话框样式 */

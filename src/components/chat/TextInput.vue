@@ -42,7 +42,6 @@
         :placeholder="placeholder"
         rows="3"
         @keydown.enter.ctrl="handleSend"
-        @input="autoResize"
       ></textarea>
     </div>
 
@@ -243,13 +242,6 @@ const canSend = computed(() => {
   return inputText.value.trim() || imageList.value.length > 0 || audioFile.value
 })
 
-const autoResize = () => {
-  if (textareaRef.value) {
-    textareaRef.value.style.height = 'auto'
-    textareaRef.value.style.height = textareaRef.value.scrollHeight + 'px'
-  }
-}
-
 const handleImageChange = (uploadFile, uploadFiles) => {
   imageList.value = uploadFiles.map(f => ({
     url: URL.createObjectURL(f.raw),
@@ -293,7 +285,6 @@ const insertEmoji = (emoji) => {
   inputText.value += emoji
   if (textareaRef.value) {
     textareaRef.value.focus()
-    autoResize()
   }
 }
 
@@ -423,20 +414,40 @@ const handleSend = () => {
 /* 输入框 */
 .input-wrapper textarea {
   width: 100%;
+  height: 96px;
+  max-height: 96px;
   padding: 12px 16px;
   border: none;
   font-size: 16px;
   resize: none;
   font-family: inherit;
-  transition: background-color 0.3s;
-  min-height: 72px;
-  line-height: 1.5;
   background-color: transparent;
+  overflow-y: auto;
+  line-height: 1.5;
+  box-sizing: border-box;
+  transition: background-color 0.3s;
 }
 
 .input-wrapper textarea:focus {
   outline: none;
   background-color: rgba(107, 155, 122, 0.03);
+}
+
+.input-wrapper textarea::-webkit-scrollbar {
+  width: 6px;
+}
+
+.input-wrapper textarea::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.input-wrapper textarea::-webkit-scrollbar-thumb {
+  background-color: rgba(107, 155, 122, 0.3);
+  border-radius: 3px;
+}
+
+.input-wrapper textarea::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(107, 155, 122, 0.5);
 }
 
 /* 工具栏 */

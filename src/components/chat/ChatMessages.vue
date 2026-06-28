@@ -19,11 +19,32 @@
 
     <!-- 消息列表 -->
     <div v-else class="messages-list">
+      <!-- 批量操作工具条 -->
+      <Transition name="toolbar">
+        <div v-if="selectedIds.size > 0" class="batch-toolbar">
+          <span class="batch-toolbar__count">已选 {{ selectedIds.size }} 条</span>
+          <el-button text @click="selectedIds = new Set()">取消</el-button>
+          <el-button type="danger" plain :loading="batchDeleting" @click="handleBatchDelete">
+            批量删除
+          </el-button>
+        </div>
+      </Transition>
+
       <div
         v-for="(msg, index) in conversationStore.messages"
-        :key="index"
-        :class="['message', `message-${msg.type}`]"
+        :key="msg.id"
+        :class="['message', `message-${msg.type}`,
+                 { 'message-selected': selectedIds.has(msg.id) }]"
       >
+        <!-- 左侧勾选框 -->
+        <label class="message-checkbox" @click.stop>
+          <input
+            type="checkbox"
+            :checked="selectedIds.has(msg.id)"
+            @change="toggleSelect(msg.id)"
+          />
+        </label>
+
         <div class="message-avatar">
           {{ msg.type === 'user' ? '👤' : '🌿' }}
         </div>
@@ -47,14 +68,42 @@
             <audio :src="msg.attachments.audio" controls />
           </div>
 
-          <!-- 表情识别结果 -->
+          <!-- 情绪识别结果 -->
           <div v-if="msg.emotionResult" class="emotion-result">
-            <span class="emotion-emoji">{{ msg.emotionResult.emoji }}</span>
-            <span class="emotion-label">{{ msg.emotionResult.label }}</span>
-            <span class="emotion-confidence">{{ ((msg.emotionResult.confidence || 0.8) * 100).toFixed(0) }}%</span>
+            <span class="emotion-emoji">{{ emotionEmoji(msg.emotionResult.emotionType) }}</span>
+            <span class="emotion-label">{{ emotionLabel(msg.emotionResult.emotionType) }}</span>
+            <span class="emotion-confidence">{{ ((msg.emotionResult.confidence || 0) * 100).toFixed(0) }}%</span>
           </div>
 
           <div class="message-time">{{ formatTime(msg.createdAt) }}</div>
+
+          <!-- 常驻操作条 -->
+          <div class="message-actions">
+            <button class="action-btn" @click="handleCopy(msg)" title="复制">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+            </button>
+            <button
+              v-if="msg.type === 'bot'"
+              class="action-btn"
+              @click="handleRetry(msg)"
+              title="重试"
+              :disabled="msg.streaming"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="23 4 23 10 17 10"/>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+              </svg>
+            </button>
+            <button class="action-btn action-btn--danger" @click="handleDelete(msg)" title="删除">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3 6 5 6 21 6"/>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -78,12 +127,15 @@
 
 <script setup>
 import { ref, nextTick, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useConversationStore } from '@/stores/conversation'
 
 const conversationStore = useConversationStore()
 const messagesContainer = ref(null)
 const imagePreviewVisible = ref(false)
 const previewImageUrl = ref('')
+const selectedIds = ref(new Set())
+const batchDeleting = ref(false)
 
 const quickStarts = [
   '今天心情不错',
@@ -125,14 +177,94 @@ const previewImage = (url) => {
   imagePreviewVisible.value = true
 }
 
+// 情绪编码 -> 中文标签/emoji 兜底映射
+const EMOTION_META = {
+  happy:    { label: '开心',   emoji: '😊' },
+  joy:      { label: '愉悦',   emoji: '😄' },
+  sad:      { label: '悲伤',   emoji: '😢' },
+  anger:    { label: '愤怒',   emoji: '😠' },
+  angry:    { label: '愤怒',   emoji: '😠' },
+  anxious:  { label: '焦虑',   emoji: '😰' },
+  anxiety:  { label: '焦虑',   emoji: '😰' },
+  fear:     { label: '恐惧',   emoji: '😨' },
+  calm:     { label: '平静',   emoji: '😌' },
+  neutral:  { label: '中性',   emoji: '😐' },
+  surprise: { label: '惊讶',   emoji: '😮' },
+  disgust:  { label: '厌恶',   emoji: '🤢' }
+}
+const emotionLabel = (key) => EMOTION_META[key]?.label || key || '未知'
+const emotionEmoji = (key) => EMOTION_META[key]?.emoji || '🌿'
+
 // 快捷开始
 const handleQuickStart = (text) => {
-  conversationStore.sendMessage(text)
+  conversationStore.sendMessage({ contentType: 1, textContent: text, role: 1 })
+}
+
+// 切换选中
+const toggleSelect = (id) => {
+  const next = new Set(selectedIds.value)
+  next.has(id) ? next.delete(id) : next.add(id)
+  selectedIds.value = next
+}
+
+// 复制消息
+const handleCopy = async (msg) => {
+  try {
+    await navigator.clipboard.writeText(msg.content || '')
+    ElMessage.success('已复制')
+  } catch {
+    ElMessage.error('复制失败,请手动选择文本')
+  }
+}
+
+// 重试 AI 消息
+const handleRetry = (msg) => {
+  conversationStore.retryMessage(msg.id)
+}
+
+// 删除单条消息
+const handleDelete = async (msg) => {
+  try {
+    await ElMessageBox.confirm('确定删除这条消息吗?', '删除消息', {
+      confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning'
+    })
+    await conversationStore.deleteMessage(msg.id)
+    ElMessage.success('已删除')
+  } catch { /* 用户取消 */ }
+}
+
+// 批量删除
+const handleBatchDelete = async () => {
+  const ids = [...selectedIds.value]
+  if (!ids.length) return
+  try {
+    await ElMessageBox.confirm(
+      `确定删除选中的 ${ids.length} 条消息吗?`,
+      '批量删除', { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' }
+    )
+    batchDeleting.value = true
+    await conversationStore.batchDeleteMessages(ids)
+    ElMessage.success(`已删除 ${ids.length} 条`)
+    selectedIds.value = new Set()
+  } catch { /* 用户取消 */ }
+  finally { batchDeleting.value = false }
 }
 
 // 监听消息变化，自动滚动
 watch(
   () => conversationStore.messages.length,
+  () => {
+    scrollToBottom()
+  }
+)
+
+// 监听流式消息内容变化（SSE 持续追加 token 时不增加 length,需要单独监听）
+watch(
+  () => {
+    const msgs = conversationStore.messages
+    const last = msgs[msgs.length - 1]
+    return last ? `${last.id}::${last.content?.length || 0}::${last.streaming}` : ''
+  },
   () => {
     scrollToBottom()
   }
@@ -152,10 +284,14 @@ watch(
 <style scoped>
 .chat-messages {
   flex: 1;
-  overflow-y: auto;
+  min-height: 0;
+  height: 100%;
+  overflow-y: scroll;
   padding: var(--spacing-unit);
   display: flex;
   flex-direction: column;
+  scrollbar-width: thin;
+  scrollbar-color: #6B9B7A rgba(107, 155, 122, 0.12);
 }
 
 .welcome-message {
@@ -225,11 +361,23 @@ watch(
 
 .message-user {
   align-self: flex-end;
-  flex-direction: row-reverse;
 }
 
 .message-bot {
   align-self: flex-start;
+}
+
+/* 用户消息: 用 order 控制 avatar 在 content 之后,保持 checkbox 在左 */
+.message-user .message-avatar {
+  order: 2;
+}
+
+.message-user .message-content {
+  order: 1;
+}
+
+.message-checkbox {
+  order: 0;
 }
 
 .message-avatar {
@@ -377,21 +525,121 @@ watch(
   object-fit: contain;
 }
 
+/* 批量操作工具条 */
+.batch-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+
+.batch-toolbar__count {
+  flex: 1;
+  font-size: 14px;
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+
+.toolbar-enter-active,
+.toolbar-leave-active {
+  transition: all 0.2s ease;
+}
+.toolbar-enter-from,
+.toolbar-leave-to {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+/* 消息勾选框 */
+.message-checkbox {
+  display: flex;
+  align-items: flex-start;
+  padding-top: 16px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.message-checkbox input {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: #6B9B7A;
+}
+
+.message-selected {
+  background: rgba(107, 155, 122, 0.05);
+  border-radius: 12px;
+  padding: 4px 0;
+}
+
+/* 消息操作条 */
+.message-actions {
+  display: flex;
+  gap: 2px;
+  margin-top: 6px;
+  opacity: 0.5;
+  transition: opacity 0.15s ease;
+}
+
+.message:hover .message-actions {
+  opacity: 1;
+}
+
+.action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.action-btn:hover {
+  background: rgba(107, 155, 122, 0.1);
+  color: var(--color-primary);
+}
+
+.action-btn--danger:hover {
+  background: rgba(245, 108, 108, 0.1);
+  color: #f56c6c;
+}
+
+.action-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 /* 滚动条样式 */
 .chat-messages::-webkit-scrollbar {
-  width: 6px;
+  width: 10px;
 }
 
 .chat-messages::-webkit-scrollbar-track {
-  background: transparent;
+  background: rgba(107, 155, 122, 0.12);
+  border-radius: 5px;
 }
 
 .chat-messages::-webkit-scrollbar-thumb {
-  background-color: rgba(107, 155, 122, 0.3);
-  border-radius: 3px;
+  background-color: #6B9B7A;
+  border-radius: 5px;
+  min-height: 40px;
 }
 
 .chat-messages::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(107, 155, 122, 0.5);
+  background-color: #5A8A68;
 }
 </style>

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { conversationApi } from '@/api/conversation'
+import { conversationApi, sendMessageStream } from '@/api/conversation'
 import { emotionApi } from '@/api/emotion'
 
 export const useConversationStore = defineStore('conversation', {
@@ -119,59 +119,115 @@ export const useConversationStore = defineStore('conversation', {
       }
     },
 
-    // 发送消息
-    async sendMessage(content, attachments = {}) {
+    // 流式发送消息（统一三模态：文本/语音/表情）
+    // payload: { contentType, textContent, voiceData, faceData, emotionType, emotionConfidence, riskLevel, role, attachments }
+    async sendMessage(payload = {}) {
       if (!this.currentConversation) {
-        // 如果没有选中对话，自动创建一个
         await this.createConversation()
+      }
+      if (!this.currentConversation) {
+        return
       }
 
       const convId = this.currentConversation.id
+      const {
+        contentType = 1,
+        textContent = '',
+        role = 1,
+        attachments = {},
+        emotionType = null,
+        emotionConfidence = null,
+        riskLevel = null
+      } = payload
 
-      // 添加用户消息
+      // 用户消息
       const userMessage = {
         id: Date.now(),
         type: 'user',
-        content,
+        content: textContent || (contentType === 2 ? '[语音消息]' : contentType === 3 ? '[表情消息]' : ''),
+        contentType,
         attachments,
         createdAt: new Date().toISOString()
       }
       this.messages.push(userMessage)
 
-      // 添加占位 AI 消息
+      // 占位 AI 消息
       const aiMessage = {
         id: Date.now() + 1,
         type: 'bot',
         content: '',
+        contentType,
+        emotionResult: null,
+        riskLevel: null,
+        streaming: true,
         createdAt: new Date().toISOString()
       }
       this.messages.push(aiMessage)
 
-      try {
-        const res = await conversationApi.sendMessage(convId, {
-          content,
-          ...attachments
-        })
-        // 更新 AI 消息内容
-        const msgIndex = this.messages.findIndex(m => m.id === aiMessage.id)
-        if (msgIndex !== -1) {
-          this.messages[msgIndex].content = res.data.content
-          this.messages[msgIndex].emotionResult = res.data.emotionResult
-        }
-        // 更新对话列表中的最后一条消息
-        const conv = this.conversationList.find(c => c.id === convId)
-        if (conv) {
-          conv.lastMessage = content
-          conv.updatedAt = new Date().toISOString()
-        }
-      } catch (error) {
-        console.error('Failed to send message:', error)
-        // 更新失败消息
-        const msgIndex = this.messages.findIndex(m => m.id === aiMessage.id)
-        if (msgIndex !== -1) {
-          this.messages[msgIndex].content = '抱歉，发送消息失败了，请稍后再试。'
-        }
+      const msgIndex = this.messages.findIndex(m => m.id === aiMessage.id)
+      const updateAi = (patch) => {
+        if (msgIndex === -1) return
+        this.messages[msgIndex] = { ...this.messages[msgIndex], ...patch }
       }
+
+      const finalText = (() => {
+        switch (contentType) {
+          case 2: return '[语音消息]'
+          case 3: return '[表情消息]'
+          default: return textContent
+        }
+      })()
+
+      sendMessageStream(convId, {
+        role,
+        contentType,
+        textContent,
+        emotionType,
+        emotionConfidence,
+        riskLevel
+      }, {
+        onStart: (data) => {
+          if (data?.messageId) {
+            updateAi({ serverMessageId: data.messageId })
+          }
+        },
+        onChunk: (data) => {
+          if (msgIndex === -1) return
+          const token = data?.token || ''
+          if (!token) return
+          this.messages[msgIndex].content += token
+        },
+        onEmotion: (data) => {
+          updateAi({
+            emotionResult: {
+              emotionType: data?.emotionType,
+              confidence: data?.confidence,
+              analysisSource: data?.analysisSource
+            }
+          })
+        },
+        onRisk: (data) => {
+          updateAi({ riskLevel: data?.riskLevel })
+        },
+        onDone: (data) => {
+          updateAi({
+            streaming: false,
+            content: data?.fullText ?? this.messages[msgIndex].content ?? finalText
+          })
+          // 更新对话列表最后一条
+          const conv = this.conversationList.find(c => c.id === convId)
+          if (conv) {
+            conv.lastMessage = finalText
+            conv.updatedAt = new Date().toISOString()
+          }
+        },
+        onError: (data) => {
+          updateAi({
+            streaming: false,
+            content: data?.message ? `抱歉，${data.message}` : '抱歉，发送消息失败了，请稍后再试。'
+          })
+        }
+      })
     },
 
     // 语音情绪分析
@@ -213,6 +269,106 @@ export const useConversationStore = defineStore('conversation', {
     // 切换侧边栏
     toggleSidebar() {
       this.sidebarVisible = !this.sidebarVisible
+    },
+
+    // 删除单条消息(乐观更新 + 失败回滚)
+    async deleteMessage(msgId) {
+      const idx = this.messages.findIndex(m => m.id === msgId)
+      if (idx === -1) return false
+      // 保存被删消息用于回滚
+      const removed = this.messages.splice(idx, 1)[0]
+      try {
+        await conversationApi.deleteMessage(this.currentConversation.id, msgId)
+        return true
+      } catch (err) {
+        // 回滚：插回原位
+        this.messages.splice(idx, 0, removed)
+        throw err
+      }
+    },
+
+    // 批量删除消息(乐观更新 + 失败回滚)
+    async batchDeleteMessages(msgIds) {
+      const ids = new Set(msgIds)
+      const removed = this.messages.filter(m => ids.has(m.id))
+      this.messages = this.messages.filter(m => !ids.has(m.id))
+      try {
+        await conversationApi.batchDeleteMessages(this.currentConversation.id, [...ids])
+        return removed.length
+      } catch (err) {
+        // 失败回滚：按 createdAt 顺序插回
+        const restored = [...this.messages]
+        for (const m of removed) {
+          const insertAt = restored.findIndex(x => new Date(x.createdAt) > new Date(m.createdAt))
+          restored.splice(insertAt === -1 ? restored.length : insertAt, 0, m)
+        }
+        this.messages = restored
+        throw err
+      }
+    },
+
+    // 重试 AI 消息(覆盖原消息,重新流式)
+    async retryMessage(botMsgId) {
+      // 找 bot 消息
+      const idx = this.messages.findIndex(m => m.id === botMsgId && m.type === 'bot')
+      if (idx === -1) return
+
+      // 找前一条 user 消息
+      let userIdx = -1
+      for (let i = idx - 1; i >= 0; i--) {
+        if (this.messages[i].type === 'user') { userIdx = i; break }
+      }
+      if (userIdx === -1) return
+      const userMsg = this.messages[userIdx]
+
+      // 清空原 AI 消息并标记 streaming
+      this.messages[idx] = {
+        ...this.messages[idx],
+        content: '',
+        emotionResult: null,
+        riskLevel: null,
+        streaming: true
+      }
+
+      // 仅支持文本消息重试
+      if (userMsg.contentType !== 1) {
+        this.messages[idx] = {
+          ...this.messages[idx],
+          streaming: false,
+          content: '该类型消息暂不支持重试(仅文本消息可重试)'
+        }
+        return
+      }
+
+      sendMessageStream(this.currentConversation.id, {
+        role: 1,
+        contentType: 1,
+        textContent: userMsg.content || ''
+      }, {
+        onStart: (data) => {
+          if (data?.messageId) this.messages[idx].serverMessageId = data.messageId
+        },
+        onChunk: (data) => {
+          if (data?.token) this.messages[idx].content += data.token
+        },
+        onEmotion: (data) => {
+          this.messages[idx].emotionResult = {
+            emotionType: data?.emotionType,
+            confidence: data?.confidence,
+            analysisSource: data?.analysisSource
+          }
+        },
+        onRisk: (data) => {
+          this.messages[idx].riskLevel = data?.riskLevel
+        },
+        onDone: () => {
+          this.messages[idx].streaming = false
+        },
+        onError: (data) => {
+          this.messages[idx].streaming = false
+          this.messages[idx].content = data?.message ? `抱歉,${data.message}` : '抱歉,重试失败'
+        }
+      })
     },
 
     // 手动触发分析

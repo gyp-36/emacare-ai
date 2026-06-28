@@ -185,8 +185,10 @@ conversationStore.fetchConversationList()
 
 .conversation-list {
   flex: 1;
-  overflow-y: auto;
+  overflow-y: scroll;
   padding: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: #6B9B7A rgba(107, 155, 122, 0.12);
 }
 
 .conversation-item {
@@ -229,18 +231,16 @@ conversationStore.fetchConversationList()
   font-size: 14px;
   font-weight: 500;
   color: var(--color-text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  word-break: break-word;
+  white-space: pre-wrap;
 }
 
 .conv-preview {
   font-size: 12px;
   color: var(--color-text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   margin-top: 2px;
+  word-break: break-word;
+  white-space: pre-wrap;
 }
 
 .conv-actions {
@@ -286,15 +286,21 @@ conversationStore.fetchConversationList()
 
 /* 滚动条样式 */
 .conversation-list::-webkit-scrollbar {
-  width: 4px;
+  width: 10px;
 }
 
 .conversation-list::-webkit-scrollbar-track {
-  background: transparent;
+  background: rgba(107, 155, 122, 0.12);
+  border-radius: 5px;
 }
 
 .conversation-list::-webkit-scrollbar-thumb {
-  background-color: rgba(107, 155, 122, 0.3);
-  border-radius: 2px;
+  background-color: #6B9B7A;
+  border-radius: 5px;
+  min-height: 40px;
+}
+
+.conversation-list::-webkit-scrollbar-thumb:hover {
+  background-color: #5A8A68;
 }
 </style>

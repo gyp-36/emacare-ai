@@ -16,7 +16,8 @@ import Sidebar from './Sidebar.vue'
 <style scoped>
 .main-layout {
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
   background-color: var(--color-background);
 }
 
