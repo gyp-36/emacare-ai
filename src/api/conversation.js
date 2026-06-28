@@ -17,6 +17,9 @@ export const conversationApi = {
   // 删除对话
   delete: (id) => api.delete(`/conversation/${id}`),
 
+  // 获取消息列表
+  getMessageList: (id, params) => api.get(`/conversation/${id}/message`, { params }),
+
   // 发送消息（同步返回）
   sendMessage: (id, data) => api.post(`/conversation/${id}/message`, data),
 

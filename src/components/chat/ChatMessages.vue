@@ -90,7 +90,7 @@
           <!-- 常驻操作条 - 右下角 -->
           <div class="message-actions">
             <button class="action-btn" @click="handleCopy(msg)" title="复制">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
               </svg>
@@ -102,13 +102,13 @@
               title="重试"
               :disabled="msg.streaming"
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="23 4 23 10 17 10"/>
                 <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
               </svg>
             </button>
             <button class="action-btn action-btn--danger" @click="handleDelete(msg)" title="删除">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="3 6 5 6 21 6"/>
                 <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
               </svg>
@@ -622,9 +622,15 @@ watch(
 /* 消息操作条 — 右下角 */
 .message-actions {
   display: flex;
-  gap: 4px;
-  margin-top: 8px;
+  gap: 2px;
+  margin-top: 6px;
+  opacity: 0.5;
+  transition: opacity 0.15s ease;
   justify-content: flex-end;
+}
+
+.message:hover .message-actions {
+  opacity: 1;
 }
 
 .message-bot .message-actions {
@@ -635,38 +641,31 @@ watch(
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
   color: var(--color-text-secondary);
   cursor: pointer;
   transition: all 0.15s ease;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
 .action-btn:hover {
-  background: rgba(107, 155, 122, 0.12);
-  border-color: var(--color-primary);
+  background: rgba(107, 155, 122, 0.1);
   color: var(--color-primary);
-  box-shadow: 0 2px 6px rgba(107, 155, 122, 0.2);
-  transform: translateY(-1px);
 }
 
 .action-btn--danger:hover {
-  background: rgba(245, 108, 108, 0.12);
-  border-color: #f56c6c;
+  background: rgba(245, 108, 108, 0.1);
   color: #f56c6c;
-  box-shadow: 0 2px 6px rgba(245, 108, 108, 0.2);
 }
 
 .action-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
   transform: none;
-  box-shadow: none;
 }
 
 /* 滚动条样式 */

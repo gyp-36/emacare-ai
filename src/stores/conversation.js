@@ -2,6 +2,17 @@ import { defineStore } from 'pinia'
 import { conversationApi, sendMessageStream } from '@/api/conversation'
 import { emotionApi } from '@/api/emotion'
 
+// 后端消息字段 → 前端渲染字段
+function normalizeMessage(msg) {
+  if (!msg) return msg
+  return {
+    ...msg,
+    type: msg.role === 2 ? 'bot' : 'user',
+    content: msg.textContent || msg.content || '',
+    createdAt: msg.createTime || msg.createdAt
+  }
+}
+
 export const useConversationStore = defineStore('conversation', {
   state: () => ({
     // 对话列表
@@ -61,7 +72,7 @@ export const useConversationStore = defineStore('conversation', {
     },
 
     // 创建新对话
-    async createConversation(title = '情绪输入') {
+    async createConversation(title = '') {
       try {
         const res = await conversationApi.create({ title })
         const newConv = res.data
@@ -80,9 +91,13 @@ export const useConversationStore = defineStore('conversation', {
     async selectConversation(id) {
       this.loading = true
       try {
-        const res = await conversationApi.getById(id)
-        this.currentConversation = res.data
-        this.messages = res.data.messages || []
+        // 先获取对话详情
+        const convRes = await conversationApi.getById(id)
+        this.currentConversation = convRes.data
+        // 再获取消息列表（分页,默认 page=1 size=50）
+        const msgRes = await conversationApi.getMessageList(id)
+        // 后端字段转前端格式: textContent→content, role→type, createTime→createdAt
+        this.messages = (msgRes.data?.records || []).map(normalizeMessage)
       } catch (error) {
         console.error('Failed to fetch conversation:', error)
         this.currentConversation = null
@@ -157,6 +172,16 @@ export const useConversationStore = defineStore('conversation', {
         createdAt: new Date().toISOString()
       }
       this.messages.push(userMessage)
+
+      // 新会话首次发送时,用用户消息动态生成标题
+      if (!this.currentConversation.title || this.currentConversation.title === '') {
+        const newTitle = userMessage.content.slice(0, 30) || '新会话'
+        this.currentConversation.title = newTitle
+        const conv = this.conversationList.find(c => c.id === convId)
+        if (conv) conv.title = newTitle
+        // 异步更新后端
+        conversationApi.update(convId, { title: newTitle }).catch(() => {})
+      }
 
       // 占位 AI 消息
       const aiMessage = {

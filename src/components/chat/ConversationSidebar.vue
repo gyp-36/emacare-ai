@@ -43,8 +43,7 @@
           </svg>
         </div>
         <div class="conv-info">
-          <div class="conv-title">{{ conv.title }}</div>
-          <div class="conv-preview">{{ conv.title }}</div>
+          <div class="conv-title">{{ conv.title || '新会话' }}</div>
         </div>
         <div class="conv-actions">
           <el-dropdown trigger="click" @command="(cmd) => handleCommand(cmd, conv)">
