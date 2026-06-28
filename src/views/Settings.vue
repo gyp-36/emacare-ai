@@ -104,11 +104,11 @@
               <input v-else type="text" v-model="tempForm.username" class="info-input" placeholder="请输入姓名"/>
             </div>
 
-            <!-- 昵称 -->
+            <!-- 真实姓名 -->
             <div class="info-row">
-              <label class="info-label">昵称</label>
-              <div class="info-value" v-if="!isEditing">{{ form.nickname || '-' }}</div>
-              <input v-else type="text" v-model="tempForm.nickname" class="info-input" placeholder="请输入昵称"/>
+              <label class="info-label">真实姓名</label>
+              <div class="info-value" v-if="!isEditing">{{ form.realName || '未设置' }}</div>
+              <input v-else type="text" v-model="tempForm.realName" class="info-input" placeholder="请输入真实姓名"/>
             </div>
 
             <!-- 性别 -->
@@ -272,6 +272,7 @@ const avatarInput = ref(null)
 // 表单数据
 const form = reactive({
   username: '',
+  realName: '',
   gender: null,
   birthDate: '',
   city: '',
@@ -300,6 +301,7 @@ onMounted(async () => {
 // 加载表单数据
 const loadFormData = () => {
   form.username = userStore.username || ''
+  form.realName = userStore.realName || ''
   form.gender = userStore.gender ?? null
   form.birthDate = userStore.birthDate || ''
   form.bio = userStore.bio || ''
@@ -347,6 +349,7 @@ const handleSave = async () => {
   try {
     await userApi.updateProfile({
       username: tempForm.username,
+      realName: tempForm.realName,
       gender: tempForm.gender,
       birthDate: tempForm.birthDate,
       city: tempForm.city,
