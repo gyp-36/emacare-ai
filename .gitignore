@@ -28,7 +28,7 @@ config.yaml
 
 # Docs (not tracked in version control)
 /docs/
-/test/
+src/test/
 /frontend/node_modules
 *.py
 *.json
