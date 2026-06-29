@@ -23,4 +23,14 @@ public interface ReportService {
      * 获取用户报告列表
      */
     List<Report> getUserReports(Long userId);
+
+    /**
+     * 定时任务：为所有用户生成周报
+     */
+    void generateAllUsersWeeklyReports();
+
+    /**
+     * 定时任务：为所有用户生成月报
+     */
+    void generateAllUsersMonthlyReports();
 }

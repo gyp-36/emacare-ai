@@ -40,8 +40,10 @@ public interface ConversationService {
     boolean deleteConversation(Long conversationId, Long userId);
 
     /**
-     * 发送消息（同步入口，保留兼容）
+     * 发送消息（同步入口，废弃，请使用 streamMessage）
+     * @deprecated 已废弃，请迁移到流式接口 streamMessage
      */
+    @Deprecated
     ConversationMessage sendMessage(Long conversationId, Long userId, Integer role,
                                    Integer contentType, String textContent,
                                    String emotionType, Double emotionConfidence, Integer riskLevel);
@@ -76,4 +78,13 @@ public interface ConversationService {
      * 批量删除消息（软删除）
      */
     int batchDeleteMessages(Long conversationId, List<Long> messageIds, Long userId);
+
+    /**
+     * 根据用户首条消息生成对话标题
+     *
+     * @param conversationId 对话 ID
+     * @param userId         用户 ID
+     * @return 生成的标题，若对话不存在或无法生成返回 null
+     */
+    String generateConversationTitle(Long conversationId, Long userId);
 }

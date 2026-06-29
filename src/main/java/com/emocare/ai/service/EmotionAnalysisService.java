@@ -4,14 +4,14 @@ import com.emocare.ai.chain.EmotionContext;
 
 /**
  * 智能情绪分析服务接口
- * 知识库优先 + AI 兜底的混合分析模式
+ * AI 驱动的多模态情绪分析
  */
 public interface EmotionAnalysisService {
 
     /**
      * 智能混合分析
      * 规则：
-     * - 纯文本：知识库优先，AI 兜底
+     * - 纯文本：AI 分析
      * - 语音或表情：直接 AI 分析
      *
      * @param userId 用户ID
