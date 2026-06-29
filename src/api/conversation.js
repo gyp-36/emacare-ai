@@ -33,7 +33,37 @@ export const conversationApi = {
   deleteMessage: (convId, msgId) => api.delete(`/conversation/${convId}/message/${msgId}`),
 
   // 批量删除消息
-  batchDeleteMessages: (convId, ids) => api.post(`/conversation/${convId}/message/batch-delete`, { ids })
+  batchDeleteMessages: (convId, ids) => api.post(`/conversation/${convId}/message/batch-delete`, { ids }),
+
+  // 自动生成对话标题
+  generateTitle: (id) => api.post(`/conversation/${id}/generate-title`)
+}
+
+/**
+ * 上传表情图片到 MinIO
+ * @param {File|Blob} file 图片文件
+ * @param {number|string} conversationId 会话 ID
+ * @returns {Promise<{id, fileUrl, fileName, fileSize}>}
+ */
+export async function uploadFaceImage(file, conversationId) {
+  const token = localStorage.getItem('token') || ''
+  const formData = new FormData()
+  formData.append('file', file)
+  formData.append('conversationId', conversationId)
+
+  const response = await fetch(`/emotion/upload-face?conversationId=${conversationId}`, {
+    method: 'POST',
+    headers: {
+      ...(token ? { satoken: token } : {})
+    },
+    body: formData
+  })
+
+  const result = await response.json()
+  if (result.code === 200) {
+    return result.data
+  }
+  throw new Error(result.message || '上传失败')
 }
 
 /**

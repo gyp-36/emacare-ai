@@ -159,12 +159,13 @@ const analyzeExpression = async () => {
     await new Promise(resolve => setTimeout(resolve, 1500))
 
     const results = [
-      { emoji: '😊', label: '开心', confidence: 0.92 },
-      { emoji: '😢', label: '悲伤', confidence: 0.88 },
-      { emoji: '😠', label: '愤怒', confidence: 0.85 },
-      { emoji: '😰', label: '焦虑', confidence: 0.87 },
-      { emoji: '😌', label: '平静', confidence: 0.90 },
-      { emoji: '🥰', label: '愉悦', confidence: 0.91 }
+      { emoji: '😐', label: '平静',   confidence: 0.92 },
+      { emoji: '😊', label: '开心',   confidence: 0.91 },
+      { emoji: '😮', label: '惊讶',   confidence: 0.86 },
+      { emoji: '😠', label: '生气',   confidence: 0.88 },
+      { emoji: '😢', label: '悲伤',   confidence: 0.87 },
+      { emoji: '🤢', label: '厌恶',   confidence: 0.84 },
+      { emoji: '😨', label: '害怕',   confidence: 0.85 }
     ]
     emotionResult.value = results[Math.floor(Math.random() * results.length)]
     emit('analyze', emotionResult.value)

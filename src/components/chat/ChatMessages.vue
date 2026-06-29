@@ -201,9 +201,12 @@ const EMOTION_META = {
   anxiety:  { label: '焦虑',   emoji: '😰' },
   fear:     { label: '恐惧',   emoji: '😨' },
   calm:     { label: '平静',   emoji: '😌' },
-  neutral:  { label: '中性',   emoji: '😐' },
+  neutral:  { label: '平静',   emoji: '😐' },
   surprise: { label: '惊讶',   emoji: '😮' },
-  disgust:  { label: '厌恶',   emoji: '🤢' }
+  surprised:{ label: '惊讶',   emoji: '😮' },
+  disgust:  { label: '厌恶',   emoji: '🤢' },
+  disgusted:{ label: '厌恶',   emoji: '🤢' },
+  fearful:  { label: '恐惧',   emoji: '😨' }
 }
 const emotionLabel = (key) => EMOTION_META[key]?.label || key || '未知'
 const emotionEmoji = (key) => EMOTION_META[key]?.emoji || '🌿'

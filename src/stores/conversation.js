@@ -159,7 +159,10 @@ export const useConversationStore = defineStore('conversation', {
         attachments = {},
         emotionType = null,
         emotionConfidence = null,
-        riskLevel = null
+        riskLevel = null,
+        voiceData = null,
+        faceAttachmentId = null,
+        faceData = null
       } = payload
 
       // 用户消息
@@ -172,16 +175,6 @@ export const useConversationStore = defineStore('conversation', {
         createdAt: new Date().toISOString()
       }
       this.messages.push(userMessage)
-
-      // 新会话首次发送时,用用户消息动态生成标题
-      if (!this.currentConversation.title || this.currentConversation.title === '') {
-        const newTitle = userMessage.content.slice(0, 30) || '新会话'
-        this.currentConversation.title = newTitle
-        const conv = this.conversationList.find(c => c.id === convId)
-        if (conv) conv.title = newTitle
-        // 异步更新后端
-        conversationApi.update(convId, { title: newTitle }).catch(() => {})
-      }
 
       // 占位 AI 消息
       const aiMessage = {
@@ -214,6 +207,9 @@ export const useConversationStore = defineStore('conversation', {
         role,
         contentType,
         textContent,
+        voiceData,
+        faceAttachmentId,
+        faceData,
         emotionType,
         emotionConfidence,
         riskLevel
@@ -249,13 +245,22 @@ export const useConversationStore = defineStore('conversation', {
         onDone: (data) => {
           updateAi({
             streaming: false,
-            content: data?.fullText ?? this.messages[msgIndex].content ?? finalText
+            content: data?.fullText || this.messages[msgIndex].content || finalText
           })
           // 更新对话列表最后一条
           const conv = this.conversationList.find(c => c.id === convId)
           if (conv) {
             conv.lastMessage = finalText
             conv.updatedAt = new Date().toISOString()
+          }
+          // 无标题时从后端同步 AI 生成的标题
+          if (!this.currentConversation.title || this.currentConversation.title === '') {
+            conversationApi.generateTitle(convId).then(res => {
+              if (res.data) {
+                this.currentConversation.title = res.data
+                if (conv) conv.title = res.data
+              }
+            }).catch(() => {})
           }
         },
         onError: (data) => {
@@ -425,10 +430,10 @@ export const useConversationStore = defineStore('conversation', {
     },
 
     // 手动触发分析
-    async triggerManualAnalyze(startTime, endTime) {
+    async triggerManualAnalyze(startTime, endTime, conversationId) {
       this.loading = true
       try {
-        const res = await emotionApi.manualAnalyze({ startTime, endTime })
+        const res = await emotionApi.manualAnalyze({ startTime, endTime, conversationId })
         return res.data
       } catch (error) {
         console.error('Failed to trigger manual analyze:', error)

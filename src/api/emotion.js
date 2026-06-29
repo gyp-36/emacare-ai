@@ -26,6 +26,9 @@ export const emotionApi = {
   // 获取报告列表
   getReportList: (params) => api.get('/report/list', { params }),
 
+  // 获取单条报告详情
+  getReportDetail: (id) => api.get(`/report/${id}`),
+
   // 获取周报
   getWeeklyReport: () => api.post('/report/weekly'),
 

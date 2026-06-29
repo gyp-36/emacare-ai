@@ -61,22 +61,6 @@
           :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]"
           style="width: 100%"
         />
-
-        <div v-if="analyzeResult" class="analyze-result">
-          <h4>分析结果</h4>
-          <div class="result-item">
-            <span class="label">情绪摘要：</span>
-            <span class="value">{{ analyzeResult.emotionSummary || '暂无' }}</span>
-          </div>
-          <div class="result-item">
-            <span class="label">趋势分析：</span>
-            <span class="value">{{ analyzeResult.trendAnalysis || '暂无' }}</span>
-          </div>
-          <div class="result-item">
-            <span class="label">建议：</span>
-            <span class="value">{{ analyzeResult.advice || '暂无' }}</span>
-          </div>
-        </div>
       </div>
       <template #footer>
         <el-button @click="showAnalyzeDialog = false">关闭</el-button>
@@ -92,6 +76,7 @@
 import { ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useConversationStore } from '@/stores/conversation'
+import { uploadFaceImage } from '@/api/conversation'
 import ConversationSidebar from '@/components/chat/ConversationSidebar.vue'
 import ChatPanel from '@/components/chat/ChatPanel.vue'
 
@@ -102,7 +87,6 @@ const sending = ref(false)
 const showAnalyzeDialog = ref(false)
 const dateRange = ref([])
 const analyzing = ref(false)
-const analyzeResult = ref(null)
 
 // 手动分析
 const handleManualAnalyze = async () => {
@@ -112,15 +96,16 @@ const handleManualAnalyze = async () => {
   }
 
   analyzing.value = true
-  analyzeResult.value = null
 
   try {
     const [startTime, endTime] = dateRange.value
-    const result = await conversationStore.triggerManualAnalyze(startTime, endTime)
+    const conversationId = conversationStore.currentConversation?.id
+    const success = await conversationStore.triggerManualAnalyze(startTime, endTime, conversationId)
 
-    if (result) {
-      analyzeResult.value = result
-      ElMessage.success('分析完成')
+    if (success) {
+      ElMessage.success('分析完成，已生成报告')
+      showAnalyzeDialog.value = false
+      dateRange.value = []
     } else {
       ElMessage.warning('该时间段暂无数据')
     }
@@ -145,10 +130,30 @@ const handleSend = async (data) => {
         attachments: data.blob ? { audio: URL.createObjectURL(data.blob) } : {}
       })
     } else if (data.type === 'expression') {
-      const faceData = data.image ? await dataUrlToBase64(data.image) : null
+      let faceAttachmentId = null
+      let faceData = null
+      // 先上传图片获取 attachmentId，同时获取 base64 用于分析
+      if (data.image) {
+        try {
+          const convId = conversationStore.currentConversation?.id
+          if (convId) {
+            // 获取 blob
+            const blob = await blobUrlToBlob(data.image)
+            // 获取 base64 用于 AI 分析（必须在上传前获取，因为 blob URL 只能使用一次）
+            faceData = await blobToBase64(blob)
+            // 上传到 MinIO（用于持久化）
+            const uploadResult = await uploadFaceImage(blob, convId)
+            faceAttachmentId = uploadResult?.id
+          }
+        } catch (e) {
+          console.error('表情图片上传失败:', e)
+        }
+      }
+      console.log('[DEBUG] faceData:', faceData, 'faceAttachmentId:', faceAttachmentId)
       await conversationStore.sendMessage({
         contentType: 3,
         textContent: data.emotionResult?.label ? `[表情识别: ${data.emotionResult.label}]` : '',
+        faceAttachmentId,
         faceData,
         role: 1,
         attachments: {
@@ -189,6 +194,26 @@ const dataUrlToBase64 = (dataUrl) => {
   if (!dataUrl) return null
   const idx = dataUrl.indexOf(',')
   return idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl
+}
+
+// blob URL 或 data URL -> Blob (用于上传)
+const blobUrlToBlob = async (url) => {
+  if (!url) return null
+  // blob URL 格式: blob:http://localhost:3000/uuid
+  if (url.startsWith('blob:')) {
+    const response = await fetch(url)
+    return await response.blob()
+  }
+  // data URL 格式: data:image/jpeg;base64,xxxx
+  const arr = url.split(',')
+  const mime = arr[0].match(/:(.*?);/)?.[1] || 'image/jpeg'
+  const bstr = atob(arr[1])
+  let n = bstr.length
+  const u8arr = new Uint8Array(n)
+  while (n--) {
+    u8arr[n] = bstr.charCodeAt(n)
+  }
+  return new Blob([u8arr], { type: mime })
 }
 
 // 取消
