@@ -3,8 +3,10 @@ package com.emocare.ai.service;
 import com.emocare.ai.constant.RedisKeys;
 import com.emocare.ai.entity.Conversation;
 import com.emocare.ai.entity.ConversationMessage;
+import com.emocare.ai.entity.EmotionRecord;
 import com.emocare.ai.mapper.ConversationMapper;
 import com.emocare.ai.mapper.ConversationMessageMapper;
+import com.emocare.ai.mapper.EmotionRecordMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
@@ -25,13 +27,16 @@ public class MessagePersistWorker {
     private final RedisCacheService redis;
     private final ConversationMessageMapper messageMapper;
     private final ConversationMapper conversationMapper;
+    private final EmotionRecordMapper emotionRecordMapper;
 
     public MessagePersistWorker(RedisCacheService redis,
                                  ConversationMessageMapper messageMapper,
-                                 ConversationMapper conversationMapper) {
+                                 ConversationMapper conversationMapper,
+                                 EmotionRecordMapper emotionRecordMapper) {
         this.redis = redis;
         this.messageMapper = messageMapper;
         this.conversationMapper = conversationMapper;
+        this.emotionRecordMapper = emotionRecordMapper;
     }
 
     @Async("taskExecutor")
@@ -59,6 +64,8 @@ public class MessagePersistWorker {
             String riskLevelStr = str(buffer.get("riskLevel"));
             String analysisSource = str(buffer.get("analysisSource"));
             String conversationIdStr = str(buffer.get("conversationId"));
+            String userIdStr = str(buffer.get("userId"));
+            String contentTypeStr = str(buffer.get("contentType"));
 
             ConversationMessage update = new ConversationMessage();
             update.setId(messageId);
@@ -101,6 +108,38 @@ public class MessagePersistWorker {
                         log.info("conversationId={} 聚合字段已更新", conversationId);
                     }
                 } catch (NumberFormatException ignore) {
+                }
+            }
+
+            // 保存情绪记录到 ec_emotion_record
+            if (userIdStr != null && emotionType != null) {
+                try {
+                    EmotionRecord record = new EmotionRecord();
+                    record.setUserId(Long.parseLong(userIdStr));
+                    if (contentTypeStr != null) {
+                        record.setInputType(Integer.parseInt(contentTypeStr));
+                    }
+                    record.setInputContent(fullText);
+                    record.setTextEmotion(emotionType);
+                    if (confidenceStr != null) {
+                        try {
+                            record.setTextConfidence(new Double(confidenceStr));
+                        } catch (NumberFormatException ignore) {
+                        }
+                    }
+                    record.setFusedEmotion(emotionType);
+                    if (riskLevelStr != null) {
+                        try {
+                            record.setRiskLevel(Integer.parseInt(riskLevelStr));
+                        } catch (NumberFormatException ignore) {
+                        }
+                    }
+                    // riskScore 设为 null，由其他流程补充
+                    record.setCreateTime(LocalDateTime.now());
+                    emotionRecordMapper.insert(record);
+                    log.info("messageId={} 情绪记录已保存：emotion={}", messageId, emotionType);
+                } catch (Exception e) {
+                    log.error("messageId={} 情绪记录保存失败", messageId, e);
                 }
             }
 

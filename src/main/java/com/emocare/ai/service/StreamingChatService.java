@@ -4,9 +4,9 @@ import cn.dev33.satoken.context.mock.SaTokenContextMockUtil;
 import cn.dev33.satoken.stp.StpUtil;
 import com.emocare.ai.adapter.core.EmotionAnalyzer;
 import com.emocare.ai.adapter.core.StreamingCallback;
+import com.emocare.ai.adapter.dashscope.QwenVLAdapter;
 import com.emocare.ai.adapter.deepseek.DeepSeekAdapter;
-import com.emocare.ai.adapter.iflytek.IFlytekAdapter;
-import com.emocare.ai.adapter.tencent.TencentAdapter;
+import com.emocare.ai.adapter.qwen.QwenAdapter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
@@ -22,15 +22,15 @@ import java.util.Base64;
 public class StreamingChatService {
 
     private final DeepSeekAdapter deepSeekAdapter;
-    private final IFlytekAdapter iflytekAdapter;
-    private final TencentAdapter tencentAdapter;
+    private final QwenAdapter qwenAdapter;
+    private final QwenVLAdapter qwenVLAdapter;
 
     public StreamingChatService(DeepSeekAdapter deepSeekAdapter,
-                                 IFlytekAdapter iflytekAdapter,
-                                 TencentAdapter tencentAdapter) {
+                                 QwenAdapter qwenAdapter,
+                                 QwenVLAdapter qwenVLAdapter) {
         this.deepSeekAdapter = deepSeekAdapter;
-        this.iflytekAdapter = iflytekAdapter;
-        this.tencentAdapter = tencentAdapter;
+        this.qwenAdapter = qwenAdapter;
+        this.qwenVLAdapter = qwenVLAdapter;
     }
 
     public static final int CONTENT_TYPE_TEXT  = 1;
@@ -83,8 +83,8 @@ public class StreamingChatService {
     private EmotionAnalyzer pick(int contentType) {
         return switch (contentType) {
             case CONTENT_TYPE_TEXT  -> deepSeekAdapter;
-            case CONTENT_TYPE_VOICE -> iflytekAdapter;
-            case CONTENT_TYPE_FACE  -> tencentAdapter;
+            case CONTENT_TYPE_VOICE -> qwenAdapter;
+            case CONTENT_TYPE_FACE  -> qwenVLAdapter;
             default -> null;
         };
     }
