@@ -43,6 +43,23 @@ public interface ConversationMessageMapper extends BaseMapper<ConversationMessag
     );
 
     /**
+     * 查询用户在指定会话和时间范围内的消息
+     */
+    @Select("SELECT id, conversation_id, user_id, role, content_type, text_content, " +
+            "emotion_type, emotion_confidence, risk_level, analysis_source, " +
+            "create_time, is_deleted " +
+            "FROM ec_conversation_message " +
+            "WHERE user_id = #{userId} AND conversation_id = #{conversationId} " +
+            "AND is_deleted = 0 AND create_time >= #{startTime} AND create_time <= #{endTime} " +
+            "ORDER BY create_time ASC")
+    List<ConversationMessage> selectByUserIdAndConversationIdAndTimeRange(
+        @Param("userId") Long userId,
+        @Param("conversationId") Long conversationId,
+        @Param("startTime") java.time.LocalDateTime startTime,
+        @Param("endTime") java.time.LocalDateTime endTime
+    );
+
+    /**
      * 查询会话最近 N 条消息(按 create_time DESC, 取前 N)
      */
     @Select("SELECT id, conversation_id, user_id, role, content_type, text_content, " +

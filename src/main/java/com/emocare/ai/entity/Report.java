@@ -18,7 +18,9 @@ public class Report {
     private Integer type;
     private LocalDate periodStart;
     private LocalDate periodEnd;
+
     private String emotionSummary;
+
     private String trendAnalysis;
     private String advice;
 
