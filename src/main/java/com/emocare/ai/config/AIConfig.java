@@ -15,7 +15,7 @@ public class AIConfig {
 
     private DeepSeekConfig deepseek = new DeepSeekConfig();
     private IFLYTEKConfig iflytek = new IFLYTEKConfig();
-    private TencentConfig tencent = new TencentConfig();
+    private DashScopeConfig dashscope = new DashScopeConfig();
 
     @Data
     public static class DeepSeekConfig {
@@ -31,9 +31,10 @@ public class AIConfig {
     }
 
     @Data
-    public static class TencentConfig {
-        private String secretId;
-        private String secretKey;
-        private String appId;
+    public static class DashScopeConfig {
+        private String apiKey;
+        private String model = "qwen-vl-max";
+        private String vlModel = "qwen-vl-max";
+        private String voiceModel = "qwen3-omni-flash";
     }
 }
