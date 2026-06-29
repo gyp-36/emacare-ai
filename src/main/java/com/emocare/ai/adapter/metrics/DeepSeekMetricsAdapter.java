@@ -24,13 +24,14 @@ public class DeepSeekMetricsAdapter implements EmotionMetricsAnalyzer {
     private static final String SYSTEM_PROMPT = """
             你是资深心理分析师。基于【用户当前发言】与【会话摘要】+【最近情绪标签】,输出严格 JSON:
             {
-              "emotion": "happy|sad|anxious|fear|angry|neutral",
+              "emotion": "开心|悲伤|焦虑|恐惧|愤怒|平静",
               "confidence": 0.00~1.00,
               "riskLevel": 1|2|3|4,
               "attentionPoints": ["..."],
               "trendKeywords": ["..."]
             }
             要求:
+            - emotion 情绪标签必须使用中文：开心|悲伤|焦虑|恐惧|愤怒|平静;
             - riskLevel = 1(低) / 2(中) / 3(高) / 4(极高危机);
             - 不要返回 JSON 外的任何字符;不要 Markdown 代码块。
             """;
@@ -96,7 +97,7 @@ public class DeepSeekMetricsAdapter implements EmotionMetricsAnalyzer {
             String json = extractJson(raw);
             JsonNode node = objectMapper.readTree(json);
             return EmotionMetricsResult.builder()
-                    .emotion(textOr(node, "emotion", "neutral"))
+                    .emotion(textOr(node, "emotion", "平静"))
                     .confidence(node.path("confidence").isMissingNode() ? 0.0 : node.get("confidence").asDouble())
                     .riskLevel(node.path("riskLevel").isMissingNode() ? 1 : node.get("riskLevel").asInt())
                     .attentionPoints(stringList(node.get("attentionPoints")))
@@ -131,7 +132,7 @@ public class DeepSeekMetricsAdapter implements EmotionMetricsAnalyzer {
 
     private EmotionMetricsResult fallback() {
         return EmotionMetricsResult.builder()
-                .emotion("neutral")
+                .emotion("平静")
                 .confidence(0.0)
                 .riskLevel(1)
                 .attentionPoints(Collections.emptyList())
