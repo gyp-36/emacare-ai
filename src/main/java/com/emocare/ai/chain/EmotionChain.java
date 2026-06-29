@@ -1,5 +1,6 @@
 package com.emocare.ai.chain;
 
+import com.emocare.ai.adapter.core.StreamingCallback;
 import com.emocare.ai.enums.RiskLevel;
 import org.springframework.stereotype.Component;
 
@@ -33,7 +34,7 @@ public class EmotionChain {
     }
 
     /**
-     * 执行责任链
+     * 执行责任链（同步）
      */
     public EmotionContext execute(EmotionContext context) {
         EmotionHandler chain = build();
@@ -45,6 +46,14 @@ public class EmotionChain {
         context.setRiskLevel(determineRiskLevel(riskScore));
 
         return context;
+    }
+
+    /**
+     * 流式执行责任链
+     */
+    public void streamExecute(EmotionContext context, StreamingCallback callback) {
+        EmotionHandler chain = build();
+        chain.streamAnalyze(context, callback);
     }
 
     private RiskLevel determineRiskLevel(double riskScore) {

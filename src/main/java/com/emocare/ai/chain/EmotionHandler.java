@@ -1,5 +1,7 @@
 package com.emocare.ai.chain;
 
+import com.emocare.ai.adapter.core.StreamingCallback;
+
 /**
  * 情绪分析处理器抽象类
  */
@@ -21,6 +23,24 @@ public abstract class EmotionHandler {
         }
         if (next != null) {
             next.handle(context);
+        }
+    }
+
+    /**
+     * 流式处理 - 各子类实现
+     * 调用适配器的流式分析，在 onComplete 中继续下一个 handler
+     */
+    public abstract void streamAnalyze(EmotionContext context, StreamingCallback callback);
+
+    /**
+     * 继续执行下一个 handler
+     */
+    protected void continueToNext(EmotionContext context, StreamingCallback callback) {
+        if (next != null) {
+            next.streamAnalyze(context, callback);
+        } else {
+            // 最后一个 handler 执行完成回调
+            callback.onComplete.accept(null);
         }
     }
 

@@ -1,9 +1,10 @@
 package com.emocare.ai.chain;
 
 import com.emocare.ai.adapter.core.EmotionResult;
-import com.emocare.ai.entity.PsychologyKnowledge;
 import com.emocare.ai.enums.RiskLevel;
 import lombok.Data;
+
+import java.util.List;
 
 /**
  * 情绪分析上下文对象
@@ -26,19 +27,29 @@ public class EmotionContext {
     private RiskLevel riskLevel;
 
     /**
-     * 分析来源：KNOWLEDGE=知识库, AI=AI分析
+     * 分析来源：AI=AI分析
      */
     private String analysisSource;
-
-    /**
-     * 匹配到的知识库条目
-     */
-    private PsychologyKnowledge matchedKnowledge;
 
     /**
      * 关联的消息ID
      */
     private Long messageId;
+
+    /**
+     * 关联的情绪记录ID
+     */
+    private Long recordId;
+
+    /**
+     * 注意力关键词列表
+     */
+    private List<String> attentionPoints;
+
+    /**
+     * 趋势关键词列表
+     */
+    private List<String> trendKeywords;
 
     private static final double TEXT_WEIGHT = 0.4;
     private static final double VOICE_WEIGHT = 0.3;

@@ -1,6 +1,7 @@
 package com.emocare.ai.chain;
 
-import com.emocare.ai.adapter.tencent.TencentAdapter;
+import com.emocare.ai.adapter.core.StreamingCallback;
+import com.emocare.ai.adapter.dashscope.QwenVLAdapter;
 import org.springframework.stereotype.Component;
 
 /**
@@ -9,10 +10,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class FaceHandler extends EmotionHandler {
 
-    private final TencentAdapter tencentAdapter;
+    private final QwenVLAdapter qwenVLAdapter;
 
-    public FaceHandler(TencentAdapter tencentAdapter) {
-        this.tencentAdapter = tencentAdapter;
+    public FaceHandler(QwenVLAdapter qwenVLAdapter) {
+        this.qwenVLAdapter = qwenVLAdapter;
     }
 
     @Override
@@ -23,6 +24,27 @@ public class FaceHandler extends EmotionHandler {
     @Override
     protected void process(EmotionContext context) {
         byte[] imageData = context.getFaceData();
-        context.setFaceResult(tencentAdapter.extract(imageData));
+        context.setFaceResult(qwenVLAdapter.extract(imageData));
+    }
+
+    @Override
+    public void streamAnalyze(EmotionContext context, StreamingCallback callback) {
+        if (!shouldHandle(context)) {
+            continueToNext(context, callback);
+            return;
+        }
+
+        byte[] faceData = context.getFaceData();
+
+        StreamingCallback faceCallback = new StreamingCallback(
+            chunk -> callback.onToken.accept(chunk),
+            result -> {
+                context.setFaceResult(result);
+                continueToNext(context, callback);
+            },
+            error -> callback.onError.accept(error)
+        );
+
+        qwenVLAdapter.streamAnalyze(faceCallback, faceData);
     }
 }

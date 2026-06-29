@@ -1,6 +1,7 @@
 package com.emocare.ai.chain;
 
-import com.emocare.ai.adapter.iflytek.IFlytekAdapter;
+import com.emocare.ai.adapter.core.StreamingCallback;
+import com.emocare.ai.adapter.qwen.QwenAdapter;
 import org.springframework.stereotype.Component;
 
 /**
@@ -9,10 +10,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class VoiceHandler extends EmotionHandler {
 
-    private final IFlytekAdapter iflytekAdapter;
+    private final QwenAdapter qwenAdapter;
 
-    public VoiceHandler(IFlytekAdapter iflytekAdapter) {
-        this.iflytekAdapter = iflytekAdapter;
+    public VoiceHandler(QwenAdapter qwenAdapter) {
+        this.qwenAdapter = qwenAdapter;
     }
 
     @Override
@@ -23,6 +24,27 @@ public class VoiceHandler extends EmotionHandler {
     @Override
     protected void process(EmotionContext context) {
         byte[] audioData = context.getVoiceData();
-        context.setVoiceResult(iflytekAdapter.detect(audioData));
+        context.setVoiceResult(qwenAdapter.detect(audioData));
+    }
+
+    @Override
+    public void streamAnalyze(EmotionContext context, StreamingCallback callback) {
+        if (!shouldHandle(context)) {
+            continueToNext(context, callback);
+            return;
+        }
+
+        byte[] voiceData = context.getVoiceData();
+
+        StreamingCallback voiceCallback = new StreamingCallback(
+            chunk -> callback.onToken.accept(chunk),
+            result -> {
+                context.setVoiceResult(result);
+                continueToNext(context, callback);
+            },
+            error -> callback.onError.accept(error)
+        );
+
+        qwenAdapter.streamAnalyze(voiceCallback, voiceData);
     }
 }
