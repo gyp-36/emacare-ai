@@ -113,9 +113,11 @@ public class ConversationController {
     }
 
     /**
-     * 发送消息
+     * 发送消息（同步方式，废弃，请使用 /{id}/message/stream）
      * 支持自动情绪分析：如果前端未传入分析结果，后端自动进行智能混合分析
+     * @deprecated 已废弃，请迁移到流式接口 POST /{id}/message/stream
      */
+    @Deprecated
     @PostMapping("/{id}/message")
     public Result<ConversationMessageVO> sendMessage(
             @PathVariable Long id,
@@ -223,6 +225,19 @@ public class ConversationController {
         Long userId = SecurityUtils.getCurrentUserId();
         int count = conversationService.batchDeleteMessages(id, request.getIds(), userId);
         return Result.success(count);
+    }
+
+    /**
+     * 自动生成对话标题（基于首条用户消息）
+     */
+    @PostMapping("/{id}/generate-title")
+    public Result<String> generateConversationTitle(@PathVariable Long id) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        String title = conversationService.generateConversationTitle(id, userId);
+        if (title == null) {
+            return Result.error("无法生成标题");
+        }
+        return Result.success(title);
     }
 
     // ==================== 实体转 VO ====================

@@ -11,4 +11,5 @@ import java.time.LocalDateTime;
 public class ManualAnalyzeRequest {
     private LocalDateTime startTime;
     private LocalDateTime endTime;
+    private Long conversationId;
 }

@@ -16,9 +16,9 @@ import lombok.NoArgsConstructor;
 public class EmotionAnalysisResponse {
 
     /**
-     * 分析来源：KNOWLEDGE=知识库, AI=AI分析
+     * 情绪记录ID
      */
-    private String analysisSource;
+    private Long recordId;
 
     /**
      * 情绪类型
@@ -54,14 +54,4 @@ public class EmotionAnalysisResponse {
      * 建议
      */
     private String advice;
-
-    /**
-     * 知识库标题（知识库命中时有值）
-     */
-    private String knowledgeTitle;
-
-    /**
-     * 知识库内容（知识库命中时有值）
-     */
-    private String knowledgeContent;
 }

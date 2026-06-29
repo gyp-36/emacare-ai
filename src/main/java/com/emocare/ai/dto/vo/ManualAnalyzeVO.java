@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import java.time.LocalDate;
+import java.util.Map;
 
 /**
  * 手动分析结果 VO
@@ -15,7 +16,7 @@ import java.time.LocalDate;
 @AllArgsConstructor
 public class ManualAnalyzeVO {
     private Long reportId;
-    private String emotionSummary;
+    private Map<String, Object> emotionSummary;
     private String trendAnalysis;
     private String advice;
     private LocalDate periodStart;

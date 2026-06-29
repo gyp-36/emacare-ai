@@ -6,6 +6,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 /**
  * 融合分析结果 VO
  */
@@ -17,6 +19,8 @@ public class FuseAnalysisVO {
     private String fusedEmotion;
     private RiskLevel riskLevel;
     private Double riskScore;
+    private List<String> attentionPoints;
+    private List<String> trendKeywords;
     private String comfortText;
     private String relaxationPlan;
     private String advice;
