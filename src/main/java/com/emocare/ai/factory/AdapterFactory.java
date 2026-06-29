@@ -2,8 +2,8 @@ package com.emocare.ai.factory;
 
 import com.emocare.ai.adapter.core.EmotionAnalyzer;
 import com.emocare.ai.adapter.deepseek.DeepSeekAdapter;
-import com.emocare.ai.adapter.iflytek.IFlytekAdapter;
-import com.emocare.ai.adapter.tencent.TencentAdapter;
+import com.emocare.ai.adapter.dashscope.QwenVLAdapter;
+import com.emocare.ai.adapter.qwen.QwenAdapter;
 import com.emocare.ai.enums.InputType;
 import org.springframework.stereotype.Component;
 
@@ -14,15 +14,15 @@ import org.springframework.stereotype.Component;
 public class AdapterFactory {
 
     private final DeepSeekAdapter deepSeekAdapter;
-    private final IFlytekAdapter iflytekAdapter;
-    private final TencentAdapter tencentAdapter;
+    private final QwenAdapter qwenAdapter;
+    private final QwenVLAdapter qwenVLAdapter;
 
     public AdapterFactory(DeepSeekAdapter deepSeekAdapter,
-                         IFlytekAdapter iflytekAdapter,
-                         TencentAdapter tencentAdapter) {
+                         QwenAdapter qwenAdapter,
+                         QwenVLAdapter qwenVLAdapter) {
         this.deepSeekAdapter = deepSeekAdapter;
-        this.iflytekAdapter = iflytekAdapter;
-        this.tencentAdapter = tencentAdapter;
+        this.qwenAdapter = qwenAdapter;
+        this.qwenVLAdapter = qwenVLAdapter;
     }
 
     /**
@@ -31,8 +31,8 @@ public class AdapterFactory {
     public EmotionAnalyzer getAnalyzer(InputType inputType) {
         return switch (inputType) {
             case TEXT -> deepSeekAdapter;
-            case VOICE -> iflytekAdapter;
-            case FACE -> tencentAdapter;
+            case VOICE -> qwenAdapter;
+            case FACE -> qwenVLAdapter;
         };
     }
 
@@ -41,10 +41,10 @@ public class AdapterFactory {
     }
 
     public EmotionAnalyzer getVoiceAnalyzer() {
-        return iflytekAdapter;
+        return qwenAdapter;
     }
 
     public EmotionAnalyzer getFaceAnalyzer() {
-        return tencentAdapter;
+        return qwenVLAdapter;
     }
 }
