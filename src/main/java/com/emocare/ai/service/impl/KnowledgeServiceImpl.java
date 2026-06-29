@@ -19,19 +19,15 @@ import java.util.List;
 @Service
 public class KnowledgeServiceImpl implements KnowledgeService {
 
-    private final KnowledgeMapper knowledgeMapper;
-    private final EmbeddingService embeddingService;
+    @Autowired
+    private KnowledgeMapper knowledgeMapper;
+    @Autowired
+    private EmbeddingService embeddingService;
 
     @Value("${ai.deepseek.match-threshold:0.75}")
     private double matchThreshold;
 
     private static final int TOP_K = 5;
-
-    public KnowledgeServiceImpl(KnowledgeMapper knowledgeMapper,
-                                EmbeddingService embeddingService) {
-        this.knowledgeMapper = knowledgeMapper;
-        this.embeddingService = embeddingService;
-    }
 
     @Override
     public String search(String query) {

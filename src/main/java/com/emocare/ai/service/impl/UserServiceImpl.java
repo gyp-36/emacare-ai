@@ -9,6 +9,7 @@ import com.emocare.ai.service.MinIOService;
 import com.emocare.ai.service.UserService;
 import cn.dev33.satoken.stp.StpUtil;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -28,17 +29,12 @@ public class UserServiceImpl implements UserService {
     private static final List<String> ALLOWED_AVATAR_TYPES = Arrays.asList("image/jpeg", "image/png", "image/jpg", "image/gif");
     private static final long MAX_AVATAR_SIZE = 5 * 1024 * 1024; // 5MB
 
-    private final UserMapper userMapper;
-    private final PasswordEncoder passwordEncoder;
-    private final MinIOService minIOService;
-
-    public UserServiceImpl(UserMapper userMapper,
-                           PasswordEncoder passwordEncoder,
-                           MinIOService minIOService) {
-        this.userMapper = userMapper;
-        this.passwordEncoder = passwordEncoder;
-        this.minIOService = minIOService;
-    }
+    @Autowired
+    private UserMapper userMapper;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+    @Autowired
+    private MinIOService minIOService;
 
     @Override
     public User register(RegisterRequest request) {

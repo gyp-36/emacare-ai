@@ -27,29 +27,16 @@ public class RollingSummaryServiceImpl implements RollingSummaryService {
             仅输出摘要正文,不要 JSON、不要列表符号。
             """;
 
-    private final ConversationMapper conversationMapper;
-    private final ChatClient chatClient;
+    @Autowired
+    private ConversationMapper conversationMapper;
+    @Autowired
+    private ChatClient chatClient;
 
     @Value("${emocare.rolling-summary.trigger-every:5}")
     private int triggerEvery;
 
     @Value("${emocare.rolling-summary.max-chars:800}")
     private int maxChars;
-
-    /** 测试用构造器 */
-    public RollingSummaryServiceImpl(ConversationMapper mapper, ChatClient client, int triggerEvery, int maxChars) {
-        this.conversationMapper = mapper;
-        this.chatClient = client;
-        this.triggerEvery = triggerEvery;
-        this.maxChars = maxChars;
-    }
-
-    /** 生产用构造器(Spring 注入) */
-    @Autowired
-    public RollingSummaryServiceImpl(ConversationMapper conversationMapper, ChatClient.Builder builder) {
-        this.conversationMapper = conversationMapper;
-        this.chatClient = builder.build();
-    }
 
     @Override
     public boolean shouldUpdate(Long conversationId) {

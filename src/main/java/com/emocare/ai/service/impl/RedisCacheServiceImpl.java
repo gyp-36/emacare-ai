@@ -2,6 +2,7 @@ package com.emocare.ai.service.impl;
 
 import com.emocare.ai.service.RedisCacheService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.stereotype.Service;
@@ -16,11 +17,8 @@ import java.util.concurrent.TimeUnit;
 @Service
 public class RedisCacheServiceImpl implements RedisCacheService {
 
-    private final StringRedisTemplate redisTemplate;
-
-    public RedisCacheServiceImpl(StringRedisTemplate redisTemplate) {
-        this.redisTemplate = redisTemplate;
-    }
+    @Autowired
+    private StringRedisTemplate redisTemplate;
 
     // ==================== String（字符串）操作 ====================
 

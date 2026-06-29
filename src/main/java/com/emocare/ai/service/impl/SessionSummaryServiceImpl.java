@@ -1,5 +1,7 @@
 package com.emocare.ai.service.impl;
 
+import com.emocare.ai.chain.EmotionChain;
+import com.emocare.ai.chain.EmotionContext;
 import com.emocare.ai.entity.Conversation;
 import com.emocare.ai.entity.ConversationMessage;
 import com.emocare.ai.entity.Report;
@@ -7,8 +9,10 @@ import com.emocare.ai.mapper.ConversationMapper;
 import com.emocare.ai.mapper.ConversationMessageMapper;
 import com.emocare.ai.mapper.ReportMapper;
 import com.emocare.ai.service.SessionSummaryService;
+import com.emocare.ai.template.TextComfortGenerator;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -25,31 +29,24 @@ import java.util.stream.Collectors;
 @Service
 public class SessionSummaryServiceImpl implements SessionSummaryService {
 
-    private final ConversationMessageMapper messageMapper;
-    private final ConversationMapper conversationMapper;
-    private final ReportMapper reportMapper;
-    private final ObjectMapper objectMapper;
+    private static final int MAX_RECENT_MESSAGES = 10;
+    private static final int MAX_TEXT_LENGTH = 2000;
 
-    public SessionSummaryServiceImpl(ConversationMessageMapper messageMapper,
-                                    ConversationMapper conversationMapper,
-                                    ReportMapper reportMapper) {
-        this.messageMapper = messageMapper;
-        this.conversationMapper = conversationMapper;
-        this.reportMapper = reportMapper;
-        this.objectMapper = new ObjectMapper();
-    }
+    @Autowired
+    private ConversationMessageMapper messageMapper;
+    @Autowired
+    private ConversationMapper conversationMapper;
+    @Autowired
+    private ReportMapper reportMapper;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    @Autowired
+    private EmotionChain emotionChain;
+    @Autowired
+    private TextComfortGenerator comfortGenerator;
 
     @Override
     public Report generateSessionSummary(Long conversationId) {
         log.info("生成会话汇总: conversationId={}", conversationId);
-
-        // 1. 查询该会话所有消息
-        List<ConversationMessage> messages = messageMapper.selectByConversationId(conversationId);
-
-        if (messages.isEmpty()) {
-            log.warn("会话 {} 没有消息，跳过汇总", conversationId);
-            return null;
-        }
 
         Conversation conversation = conversationMapper.selectById(conversationId);
         if (conversation == null) {
@@ -57,7 +54,16 @@ public class SessionSummaryServiceImpl implements SessionSummaryService {
             return null;
         }
 
-        // 2. 统计情绪分布
+        List<ConversationMessage> messages = messageMapper.selectByConversationId(conversationId);
+        if (messages.isEmpty()) {
+            log.warn("会话 {} 没有消息，跳过汇总", conversationId);
+            return null;
+        }
+
+        // 调用 EmotionChain 进行深度分析
+        EmotionContext result = analyzeByChain(conversation, messages);
+
+        // 统计情绪分布
         Map<String, Long> emotionStats = messages.stream()
             .filter(m -> m.getEmotionType() != null && !m.getEmotionType().isEmpty())
             .collect(Collectors.groupingBy(
@@ -65,63 +71,46 @@ public class SessionSummaryServiceImpl implements SessionSummaryService {
                 Collectors.counting()
             ));
 
-        // 3. 计算风险指标
         DoubleSummaryStatistics riskStats = messages.stream()
             .filter(m -> m.getRiskLevel() != null)
             .mapToDouble(m -> m.getRiskLevel())
             .summaryStatistics();
 
-        // 4. 统计知识库命中次数
-        long knowledgeHitCount = messages.stream()
-            .filter(m -> "KNOWLEDGE".equals(m.getAnalysisSource()))
-            .count();
-
-        long aiCallCount = messages.stream()
-            .filter(m -> "AI".equals(m.getAnalysisSource()))
-            .count();
-
-        // 5. 确定主导情绪
         String dominantEmotion = emotionStats.entrySet().stream()
             .max(Map.Entry.comparingByValue())
             .map(Map.Entry::getKey)
             .orElse("unknown");
 
-        // 6. 计算情绪占比
-        long total = messages.size();
-        Map<String, Double> emotionRatio = new HashMap<>();
-        emotionStats.forEach((k, v) -> emotionRatio.put(k, (double) v / total));
-
-        // 7. 生成趋势分析
-        String trendAnalysis = generateTrendAnalysis(emotionStats, riskStats);
-
-        // 8. 生成建议
-        String advice = generateAdvice(dominantEmotion, riskStats.getAverage());
-
-        // 9. 构建报告
+        // 构建报告
         Report report = new Report();
         report.setUserId(conversation.getUserId());
         report.setType(0);  // 会话报告
         report.setPeriodStart(conversation.getCreateTime().toLocalDate());
         report.setPeriodEnd(LocalDateTime.now().toLocalDate());
 
-        // 序列化为 JSON
         try {
             Map<String, Object> summary = new HashMap<>();
-            summary.put("totalMessages", total);
-            summary.put("knowledgeHitCount", knowledgeHitCount);
-            summary.put("aiCallCount", aiCallCount);
-            summary.put("emotionDistribution", emotionRatio);
+            summary.put("totalMessages", messages.size());
+            summary.put("aiCallCount", messages.size());
+            summary.put("emotionDistribution", emotionStats);
             summary.put("dominantEmotion", dominantEmotion);
             summary.put("avgRiskScore", riskStats.getAverage());
             summary.put("maxRiskScore", riskStats.getMax());
             summary.put("emotionCount", emotionStats);
+            // 深度分析结果（来自 EmotionChain）
+            summary.put("analysisEmotion", result.getFusedEmotion());
+            summary.put("analysisRiskLevel", result.getRiskLevel() != null ? result.getRiskLevel().getCode() : null);
+            summary.put("analysisConfidence", result.getTextResult() != null ? result.getTextResult().getConfidence() : null);
+            summary.put("riskScore", result.getRiskScore());
+            summary.put("attentionPoints", result.getAttentionPoints());
+            summary.put("trendKeywords", result.getTrendKeywords());
             report.setEmotionSummary(objectMapper.writeValueAsString(summary));
         } catch (Exception e) {
             log.error("序列化情绪统计失败", e);
         }
 
-        report.setTrendAnalysis(trendAnalysis);
-        report.setAdvice(advice);
+        report.setTrendAnalysis(generateTrendAnalysis(emotionStats, riskStats, dominantEmotion));
+        report.setAdvice(comfortGenerator.getAdvice());
 
         reportMapper.insert(report);
 
@@ -132,17 +121,26 @@ public class SessionSummaryServiceImpl implements SessionSummaryService {
     }
 
     @Override
-    public Report generateCustomSummary(Long userId, LocalDateTime startTime, LocalDateTime endTime) {
-        log.info("生成自定义汇总: userId={}, start={}, end={}", userId, startTime, endTime);
+    public Report generateCustomSummary(Long userId, Long conversationId, LocalDateTime startTime, LocalDateTime endTime) {
+        log.info("生成自定义汇总: userId={}, conversationId={}, start={}, end={}", userId, conversationId, startTime, endTime);
 
-        // 查询时间范围内的消息
-        List<ConversationMessage> messages = messageMapper.selectByUserIdAndTimeRange(
-            userId, startTime, endTime);
+        List<ConversationMessage> messages;
+        Conversation conversation = null;
+        if (conversationId != null) {
+            conversation = conversationMapper.selectById(conversationId);
+            messages = messageMapper.selectByUserIdAndConversationIdAndTimeRange(
+                userId, conversationId, startTime, endTime);
+        } else {
+            messages = messageMapper.selectByUserIdAndTimeRange(userId, startTime, endTime);
+        }
 
         if (messages.isEmpty()) {
             log.warn("用户 {} 在指定时间范围内没有消息", userId);
             return null;
         }
+
+        // 调用 EmotionChain 进行深度分析
+        EmotionContext result = analyzeByChain(conversation, messages);
 
         // 统计
         Map<String, Long> emotionStats = messages.stream()
@@ -176,13 +174,20 @@ public class SessionSummaryServiceImpl implements SessionSummaryService {
             summary.put("dominantEmotion", dominantEmotion);
             summary.put("avgRiskScore", riskStats.getAverage());
             summary.put("maxRiskScore", riskStats.getMax());
+            // 深度分析结果（来自 EmotionChain）
+            summary.put("analysisEmotion", result.getFusedEmotion());
+            summary.put("analysisRiskLevel", result.getRiskLevel() != null ? result.getRiskLevel().getCode() : null);
+            summary.put("analysisConfidence", result.getTextResult() != null ? result.getTextResult().getConfidence() : null);
+            summary.put("riskScore", result.getRiskScore());
+            summary.put("attentionPoints", result.getAttentionPoints());
+            summary.put("trendKeywords", result.getTrendKeywords());
             report.setEmotionSummary(objectMapper.writeValueAsString(summary));
         } catch (Exception e) {
             log.error("序列化情绪统计失败", e);
         }
 
-        report.setTrendAnalysis(generateTrendAnalysis(emotionStats, riskStats));
-        report.setAdvice(generateAdvice(dominantEmotion, riskStats.getAverage()));
+        report.setTrendAnalysis(generateTrendAnalysis(emotionStats, riskStats, dominantEmotion));
+        report.setAdvice(comfortGenerator.getAdvice());
 
         reportMapper.insert(report);
 
@@ -195,10 +200,6 @@ public class SessionSummaryServiceImpl implements SessionSummaryService {
 
         EmotionStats stats = new EmotionStats();
         stats.setTotalMessages(messages.size());
-
-        stats.setKnowledgeHitCount(messages.stream()
-            .filter(m -> "KNOWLEDGE".equals(m.getAnalysisSource()))
-            .count());
 
         stats.setAiCallCount(messages.stream()
             .filter(m -> "AI".equals(m.getAnalysisSource()))
@@ -228,10 +229,53 @@ public class SessionSummaryServiceImpl implements SessionSummaryService {
     }
 
     /**
+     * 调用 EmotionChain 进行深度分析
+     */
+    private EmotionContext analyzeByChain(Conversation conversation, List<ConversationMessage> messages) {
+        String recentText = buildRecentText(messages, MAX_RECENT_MESSAGES, MAX_TEXT_LENGTH);
+
+        EmotionContext chainContext = new EmotionContext();
+        if (conversation != null) {
+            chainContext.setUserId(conversation.getUserId());
+            chainContext.setConversationId(conversation.getId());
+        }
+        chainContext.setTextContent(recentText);
+
+        EmotionContext result = emotionChain.execute(chainContext);
+
+        // 更新 comfortGenerator
+        comfortGenerator.setEmotion(result.getFusedEmotion());
+        comfortGenerator.setRiskLevel(result.getRiskLevel());
+        comfortGenerator.generate();
+
+        return result;
+    }
+
+    /**
+     * 构建最近消息文本（从后往前取，保持顺序）
+     */
+    private String buildRecentText(List<ConversationMessage> messages, int maxMsg, int maxChars) {
+        int start = Math.max(0, messages.size() - maxMsg);
+        StringBuilder sb = new StringBuilder();
+        int totalLen = 0;
+        for (int i = messages.size() - 1; i >= start; i--) {
+            ConversationMessage msg = messages.get(i);
+            String role = msg.getRole() == 1 ? "用户" : "AI";
+            String content = msg.getTextContent() != null ? msg.getTextContent() : "";
+            if (!content.isEmpty() && totalLen + content.length() <= maxChars) {
+                sb.insert(0, role + "：" + content + "\n");
+                totalLen += content.length();
+            }
+        }
+        return sb.toString().trim();
+    }
+
+    /**
      * 生成趋势分析文本
      */
     private String generateTrendAnalysis(Map<String, Long> emotionStats,
-                                        DoubleSummaryStatistics riskStats) {
+                                        DoubleSummaryStatistics riskStats,
+                                        String dominantEmotion) {
         StringBuilder analysis = new StringBuilder();
 
         // 情绪趋势
@@ -259,19 +303,5 @@ public class SessionSummaryServiceImpl implements SessionSummaryService {
         }
 
         return analysis.toString();
-    }
-
-    /**
-     * 生成建议文本
-     */
-    private String generateAdvice(String dominantEmotion, double avgRisk) {
-        return switch (dominantEmotion) {
-            case "happy" -> "继续保持积极的心态，可以尝试记录每天的开心时刻。";
-            case "sad" -> "建议多与朋友交流，尝试做一些让您感到放松的活动。";
-            case "anxious" -> "可以尝试深呼吸放松，或进行冥想练习。";
-            case "angry" -> "建议暂时离开让您感到愤怒的环境，进行一些舒缓的活动。";
-            case "calm" -> "保持良好的生活节奏，注意身心健康。";
-            default -> avgRisk >= 70 ? "建议您咨询专业心理医生。" : "继续关注自己的情绪变化。";
-        };
     }
 }
