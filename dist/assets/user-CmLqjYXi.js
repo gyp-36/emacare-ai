@@ -1,0 +1,1 @@
+import{a as e}from"./index-B7ShxpZu.js";const s={login:r=>e.post("/user/login",r),logout:()=>e.post("/user/logout"),register:r=>e.post("/user/register",r),getProfile:()=>e.get("/user/info"),updateProfile:r=>e.put("/user/profile",r),uploadAvatar:r=>{const o=new FormData;return o.append("file",r),e.post("/user/avatar",o)}};export{s as u};

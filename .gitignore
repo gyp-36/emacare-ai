@@ -3,6 +3,12 @@ target/
 *.jar
 *.war
 
+# Build output
+dist/
+
+# Vite cache
+node_modules/.vite/
+
 # IDE
 .idea/
 *.iml
@@ -10,6 +16,8 @@ target/
 .settings/
 .project
 .classpath
+*.swp
+*.swo
 
 # Logs
 *.log
