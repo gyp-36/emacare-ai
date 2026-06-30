@@ -12,6 +12,7 @@ import com.emocare.ai.adapter.metrics.EmotionMetricsResult;
 import com.emocare.ai.chain.EmotionContext;
 import com.emocare.ai.prompt.PromptTemplateProvider;
 import com.emocare.ai.prompt.RoleStyleProvider;
+import com.emocare.ai.service.MinIOService;
 import com.emocare.ai.service.RollingSummaryService;
 import com.emocare.ai.constant.RedisKeys;
 import com.emocare.ai.dto.request.SendMessageRequest;
@@ -29,6 +30,7 @@ import com.emocare.ai.service.RedisCacheService;
 import com.emocare.ai.service.StreamingChatService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -47,6 +49,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
+import jakarta.annotation.PostConstruct;
+
 /**
  * 对话服务实现
  */
@@ -56,45 +60,39 @@ public class ConversationServiceImpl implements ConversationService {
 
     private static final long SSE_TIMEOUT_MS = 60_000L;
 
-    private final ConversationMapper conversationMapper;
-    private final ConversationMessageMapper messageMapper;
-    private final MessageAttachmentMapper attachmentMapper;
-    private final EmotionAnalysisService analysisService;
-    private final RedisCacheService redisCacheService;
-    private final StreamingChatService streamingChatService;
-    private final MessagePersistWorker persistWorker;
-    private final DeepSeekAdapter deepSeekAdapter;
-    private final EmotionMetricsAnalyzer emotionMetricsAnalyzer;
-    private final RoleStyleProvider roleStyleProvider;
-    private final RollingSummaryService rollingSummaryService;
-    private final PromptTemplateProvider promptTemplateProvider;
-    private final ChatClient chatClient;
+    @Autowired
+    private ConversationMapper conversationMapper;
+    @Autowired
+    private ConversationMessageMapper messageMapper;
+    @Autowired
+    private MessageAttachmentMapper attachmentMapper;
+    @Autowired
+    private EmotionAnalysisService analysisService;
+    @Autowired
+    private RedisCacheService redisCacheService;
+    @Autowired
+    private StreamingChatService streamingChatService;
+    @Autowired
+    private MessagePersistWorker persistWorker;
+    @Autowired
+    private DeepSeekAdapter deepSeekAdapter;
+    @Autowired
+    private EmotionMetricsAnalyzer emotionMetricsAnalyzer;
+    @Autowired
+    private RoleStyleProvider roleStyleProvider;
+    @Autowired
+    private RollingSummaryService rollingSummaryService;
+    @Autowired
+    private MinIOService minIOService;
+    @Autowired
+    private PromptTemplateProvider promptTemplateProvider;
+    @Autowired
+    private ChatClient.Builder chatClientBuilder;
 
-    public ConversationServiceImpl(ConversationMapper conversationMapper,
-                                  ConversationMessageMapper messageMapper,
-                                  MessageAttachmentMapper attachmentMapper,
-                                  EmotionAnalysisService analysisService,
-                                  RedisCacheService redisCacheService,
-                                  StreamingChatService streamingChatService,
-                                  MessagePersistWorker persistWorker,
-                                  DeepSeekAdapter deepSeekAdapter,
-                                  EmotionMetricsAnalyzer emotionMetricsAnalyzer,
-                                  RoleStyleProvider roleStyleProvider,
-                                  RollingSummaryService rollingSummaryService,
-                                  PromptTemplateProvider promptTemplateProvider,
-                                  ChatClient.Builder chatClientBuilder) {
-        this.conversationMapper = conversationMapper;
-        this.messageMapper = messageMapper;
-        this.attachmentMapper = attachmentMapper;
-        this.analysisService = analysisService;
-        this.redisCacheService = redisCacheService;
-        this.streamingChatService = streamingChatService;
-        this.persistWorker = persistWorker;
-        this.deepSeekAdapter = deepSeekAdapter;
-        this.emotionMetricsAnalyzer = emotionMetricsAnalyzer;
-        this.roleStyleProvider = roleStyleProvider;
-        this.rollingSummaryService = rollingSummaryService;
-        this.promptTemplateProvider = promptTemplateProvider;
+    private ChatClient chatClient;
+
+    @PostConstruct
+    public void init() {
         this.chatClient = chatClientBuilder.build();
     }
 
@@ -381,12 +379,13 @@ public class ConversationServiceImpl implements ConversationService {
                         adapterInput = url;
                     }
                     case StreamingChatService.CONTENT_TYPE_FACE -> {
-                        // 优先使用 faceData (base64)，否则查询 attachment URL
+                        // 优先使用 faceData (base64)，否则查询 attachment URL 并转换为 base64
                         if (request.getFaceData() != null && !request.getFaceData().isEmpty()) {
                             adapterInput = request.getFaceData();
                         } else {
                             String url = queryAttachmentUrl(request.getFaceAttachmentId());
-                            adapterInput = url;
+                            String objectName = extractObjectNameFromUrl(url);
+                            adapterInput = minIOService.getFileAsBase64(objectName);
                         }
                     }
                     default ->
@@ -709,6 +708,19 @@ public class ConversationServiceImpl implements ConversationService {
         if (attachmentId == null) return null;
         MessageAttachment attachment = attachmentMapper.selectById(attachmentId);
         return attachment != null ? attachment.getFileUrl() : null;
+    }
+
+    /**
+     * 从URL中提取对象名称
+     * URL格式: http://localhost:9000/emocare/objectName
+     */
+    private String extractObjectNameFromUrl(String url) {
+        if (url == null || url.isEmpty()) return null;
+        String[] parts = url.split("/");
+        if (parts.length > 0) {
+            return parts[parts.length - 1];
+        }
+        return url;
     }
 
     /**

@@ -29,8 +29,11 @@ public class RollingSummaryServiceImpl implements RollingSummaryService {
 
     @Autowired
     private ConversationMapper conversationMapper;
-    @Autowired
-    private ChatClient chatClient;
+    private final ChatClient chatClient;
+
+    public RollingSummaryServiceImpl(ChatClient.Builder builder) {
+        this.chatClient = builder.build();
+    }
 
     @Value("${emocare.rolling-summary.trigger-every:5}")
     private int triggerEvery;

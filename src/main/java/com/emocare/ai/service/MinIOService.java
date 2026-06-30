@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -92,6 +93,27 @@ public class MinIOService {
         } catch (Exception e) {
             log.error("文件下载失败: {}", objectName, e);
             throw new RuntimeException("文件下载失败: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 获取文件的Base64编码（带data URI前缀）
+     *
+     * @param objectName 对象名称
+     * @return Base64编码字符串（格式：data:image/jpeg;base64,/9j/4AAQ...）
+     */
+    public String getFileAsBase64(String objectName) {
+        try (InputStream inputStream = downloadFile(objectName)) {
+            byte[] bytes = inputStream.readAllBytes();
+            String base64 = Base64.getEncoder().encodeToString(bytes);
+            String contentType = getObjectInfo(objectName).getContentType();
+            if (contentType == null) {
+                contentType = "image/jpeg";
+            }
+            return "data:" + contentType + ";base64," + base64;
+        } catch (Exception e) {
+            log.error("文件转换为Base64失败: {}", objectName, e);
+            throw new RuntimeException("文件转换为Base64失败: " + e.getMessage(), e);
         }
     }
 

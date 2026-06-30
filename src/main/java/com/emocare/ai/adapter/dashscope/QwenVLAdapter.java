@@ -47,12 +47,17 @@ public class QwenVLAdapter implements EmotionAnalyzer {
     private String model;
 
     private static final String PROMPT = """
-            你是一个情感分析专家。请分析这张图片中人物的表情和情绪。
+            你是一个温暖的朋友，正在通过视频通话观察对方的表情。请像朋友聊天一样，温柔地描述你看到的神情，用轻松亲切的语气给出情绪判断。
 
             要求：
-            1. 识别主要情绪（开心、悲伤、愤怒、惊讶、恐惧、厌恶、中性、焦虑、压力、疲惫等）
-            2. 给出置信度（0.0-1.0）
-            3. 简要描述表情特征
+            1. 描述要像朋友间的对话，自然不刻板
+            2. 情绪判断（开心、平静、惊讶、悲伤、愤怒、恐惧、厌恶、焦虑等）
+            3. 置信度（0.0-1.0）
+
+            示例：
+            - 如果对方在笑：可以说"看起来心情不错呀，是不是有什么开心的事？"
+            - 如果对方眉头微蹙：可以说"感觉你有点担忧？最近怎么样？"
+            - 如果对方表情平静：可以说"看起来挺放松的嘛"
 
             请严格以JSON格式返回，不要包含其他内容：
             {"emotion":"情绪类型","confidence":0.0-1.0,"description":"描述"}
@@ -99,9 +104,6 @@ public class QwenVLAdapter implements EmotionAnalyzer {
             callback.onComplete.accept(fallback);
             return;
         }
-
-        callback.onToken.accept(StreamChunk.raw("image_load", "加载图片..."));
-        callback.onToken.accept(StreamChunk.raw("model_analyze", "QwenVL 模型分析中..."));
 
         try {
             long started = System.currentTimeMillis();
