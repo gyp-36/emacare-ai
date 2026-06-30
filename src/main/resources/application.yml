@@ -42,7 +42,7 @@ ai:
   dashscope:
     api-key: sk-16e49779289043838ab05bf5215f264d
     model: qwen3-vl-flash
-    voice-model: qwen3-omni-flash
+    voice-model: qwen3-asr-flash
 
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml

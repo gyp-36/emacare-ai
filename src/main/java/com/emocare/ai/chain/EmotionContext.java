@@ -22,6 +22,11 @@ public class EmotionContext {
     private EmotionResult voiceResult;
     private EmotionResult faceResult;
 
+    /**
+     * ASR 语音转写文本
+     */
+    private String voiceText;
+
     private String fusedEmotion;
     private double riskScore;
     private RiskLevel riskLevel;

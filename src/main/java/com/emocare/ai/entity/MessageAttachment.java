@@ -1,6 +1,7 @@
 package com.emocare.ai.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
+import com.emocare.ai.enums.FileType;
 import lombok.Data;
 import java.time.LocalDateTime;
 

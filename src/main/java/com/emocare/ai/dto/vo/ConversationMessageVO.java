@@ -7,6 +7,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
 
 /**
  * 对话消息 VO
@@ -27,4 +29,9 @@ public class ConversationMessageVO {
     private RiskLevel riskLevel;
     private String analysisSource;
     private LocalDateTime createTime;
+    /**
+     * 附件列表，按类型聚合
+     * 格式: { images: ["url1", "url2"], audio: "url" }
+     */
+    private Map<String, Object> attachments;
 }

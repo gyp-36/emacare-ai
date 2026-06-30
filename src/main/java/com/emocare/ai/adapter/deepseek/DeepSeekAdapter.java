@@ -5,12 +5,15 @@ import com.emocare.ai.adapter.core.EmotionResult;
 import com.emocare.ai.adapter.core.StreamChunk;
 import com.emocare.ai.adapter.core.StreamPhase;
 import com.emocare.ai.adapter.core.StreamingCallback;
+import com.emocare.ai.prompt.PromptTemplateProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
+
+import java.util.Map;
 
 /**
  * DeepSeek 文本情绪分析适配器（基于 Spring AI 1.1.2 ChatClient）
@@ -25,10 +28,12 @@ public class DeepSeekAdapter implements EmotionAnalyzer {
             "{\"emotion\":\"开心|悲伤|焦虑|愤怒|平静|愉悦|恐惧|惊讶|厌恶\",\"confidence\":0.0~1.0,\"description\":\"一句话描述\"}";
 
     private final ChatClient chatClient;
+    private final PromptTemplateProvider promptTemplateProvider;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public DeepSeekAdapter(ChatClient.Builder builder) {
+    public DeepSeekAdapter(ChatClient.Builder builder, PromptTemplateProvider promptTemplateProvider) {
         this.chatClient = builder.build();
+        this.promptTemplateProvider = promptTemplateProvider;
     }
 
     @Override
@@ -84,8 +89,9 @@ public class DeepSeekAdapter implements EmotionAnalyzer {
      * @return AI 生成的原始文本
      */
     public String generateText(String prompt) {
+        String systemPrompt = promptTemplateProvider.render("text-generator", Map.of());
         return chatClient.prompt()
-                .system("你是专业的心理疏导师。")
+                .system(systemPrompt)
                 .user(prompt)
                 .call()
                 .content();

@@ -66,6 +66,7 @@ public class MessagePersistWorker {
             String conversationIdStr = str(buffer.get("conversationId"));
             String userIdStr = str(buffer.get("userId"));
             String contentTypeStr = str(buffer.get("contentType"));
+            String voiceTextFromRedis = str(buffer.get("voiceText"));
 
             ConversationMessage update = new ConversationMessage();
             update.setId(messageId);
@@ -114,12 +115,24 @@ public class MessagePersistWorker {
             // 保存情绪记录到 ec_emotion_record
             if (userIdStr != null && emotionType != null) {
                 try {
+                    // 对于语音消息，input_content 应为 ASR 转写文本，而非 AI 流式响应
+                    String inputContent = fullText;
+                    if ("2".equals(contentTypeStr)) {
+                        ConversationMessage msg = messageMapper.selectById(messageId);
+                        if (msg != null && msg.getTextContent() != null && !msg.getTextContent().isEmpty()) {
+                            inputContent = msg.getTextContent();
+                        } else if (voiceTextFromRedis != null && !voiceTextFromRedis.isEmpty()) {
+                            inputContent = voiceTextFromRedis;
+                        } else {
+                            inputContent = "[语音消息]";
+                        }
+                    }
                     EmotionRecord record = new EmotionRecord();
                     record.setUserId(Long.parseLong(userIdStr));
                     if (contentTypeStr != null) {
                         record.setInputType(Integer.parseInt(contentTypeStr));
                     }
-                    record.setInputContent(fullText);
+                    record.setInputContent(inputContent);
                     record.setTextEmotion(emotionType);
                     if (confidenceStr != null) {
                         try {

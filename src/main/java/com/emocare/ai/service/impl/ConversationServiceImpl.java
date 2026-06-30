@@ -7,9 +7,11 @@ import com.emocare.ai.adapter.core.EmotionResult;
 import com.emocare.ai.adapter.core.StreamChunk;
 import com.emocare.ai.adapter.core.StreamingCallback;
 import com.emocare.ai.adapter.deepseek.DeepSeekAdapter;
+import com.emocare.ai.adapter.qwen.QwenAdapter;
 import com.emocare.ai.adapter.metrics.EmotionMetricsAnalyzer;
 import com.emocare.ai.adapter.metrics.EmotionMetricsResult;
 import com.emocare.ai.chain.EmotionContext;
+import com.emocare.ai.config.MinIOConfig;
 import com.emocare.ai.prompt.PromptTemplateProvider;
 import com.emocare.ai.prompt.RoleStyleProvider;
 import com.emocare.ai.service.MinIOService;
@@ -77,6 +79,8 @@ public class ConversationServiceImpl implements ConversationService {
     @Autowired
     private DeepSeekAdapter deepSeekAdapter;
     @Autowired
+    private QwenAdapter qwenAdapter;
+    @Autowired
     private EmotionMetricsAnalyzer emotionMetricsAnalyzer;
     @Autowired
     private RoleStyleProvider roleStyleProvider;
@@ -84,6 +88,8 @@ public class ConversationServiceImpl implements ConversationService {
     private RollingSummaryService rollingSummaryService;
     @Autowired
     private MinIOService minIOService;
+    @Autowired
+    private MinIOConfig minIOConfig;
     @Autowired
     private PromptTemplateProvider promptTemplateProvider;
     @Autowired
@@ -242,7 +248,7 @@ public class ConversationServiceImpl implements ConversationService {
 
             int contentType = request.getContentType() != null ? request.getContentType() : 1;
 
-            // 仅文本模态入库用户消息；语音/面部留待 attachments 表统一处理
+            // 创建用户消息（文本/语音/面部模态都需要）
             if (contentType == StreamingChatService.CONTENT_TYPE_TEXT) {
                 ConversationMessage userMsg = new ConversationMessage();
                 userMsg.setConversationId(conversationId);
@@ -270,6 +276,22 @@ public class ConversationServiceImpl implements ConversationService {
                         log.info("自动生成了对话标题: conversationId={}, title={}", conversationId, genTitle);
                     }
                 }
+            } else {
+                // 语音/面部模态：也需要创建用户消息来关联附件
+                ConversationMessage userMsg = new ConversationMessage();
+                userMsg.setConversationId(conversationId);
+                userMsg.setUserId(userId);
+                userMsg.setRole(1);
+                userMsg.setContentType(contentType);
+                userMsg.setTextContent("");
+                userMsg.setCreateTime(LocalDateTime.now());
+                messageMapper.insert(userMsg);
+                userMsgId = userMsg.getId();
+
+                conversation.setMessageCount(conversation.getMessageCount() + 1);
+                conversation.setLastMessageTime(LocalDateTime.now());
+                conversation.setUpdateTime(LocalDateTime.now());
+                conversationMapper.updateById(conversation);
             }
 
             ConversationMessage placeholder = new ConversationMessage();
@@ -375,74 +397,210 @@ public class ConversationServiceImpl implements ConversationService {
                 Object adapterInput;
                 switch (contentType) {
                     case StreamingChatService.CONTENT_TYPE_VOICE -> {
-                        String url = queryAttachmentUrl(request.getVoiceAttachmentId());
-                        adapterInput = url;
+                        String voiceUrl = null;
+                        if (request.getVoiceAttachmentId() != null) {
+                            voiceUrl = queryAttachmentUrl(request.getVoiceAttachmentId());
+                            log.info("[VOICE] using voiceAttachmentId={}, voiceUrl={}", request.getVoiceAttachmentId(), voiceUrl);
+                        }
+                        if (voiceUrl != null && !voiceUrl.isEmpty()) {
+                            String objectName = extractObjectNameFromUrl(voiceUrl);
+                            log.info("[VOICE] extracted objectName={}", objectName);
+                            try {
+                                adapterInput = minIOService.getFileAsBytes(objectName);
+                            } catch (Exception e) {
+                                log.error("[VOICE] MinIO 下载失败 objectName={}", objectName, e);
+                                adapterInput = new byte[0];
+                                safeSend(emitter, SseEvent.error(Map.of(
+                                    "code", "FILE_NOT_FOUND",
+                                    "message", "音频文件不存在或无法访问"
+                                )));
+                            }
+                        } else {
+                            log.warn("[VOICE] voiceUrl is null or empty, no audio to analyze");
+                            adapterInput = new byte[0];
+                        }
                     }
                     case StreamingChatService.CONTENT_TYPE_FACE -> {
-                        // 优先使用 faceData (base64)，否则查询 attachment URL 并转换为 base64
-                        if (request.getFaceData() != null && !request.getFaceData().isEmpty()) {
-                            adapterInput = request.getFaceData();
+                        // 优先使用 faceAttachmentId（强制），忽略 faceData
+                        String faceUrl = null;
+                        if (request.getFaceAttachmentId() != null) {
+                            faceUrl = queryAttachmentUrl(request.getFaceAttachmentId());
+                            log.info("[FACE] using faceAttachmentId={}, faceUrl={}", request.getFaceAttachmentId(), faceUrl);
+                        } else if (request.getFaceData() != null && !request.getFaceData().isEmpty()) {
+                            faceUrl = request.getFaceData();
+                            log.info("[FACE] using faceData, faceUrl={}", faceUrl);
+                        }
+                        if (faceUrl != null && !faceUrl.isEmpty()) {
+                            String objectName = extractObjectNameFromUrl(faceUrl);
+                            log.info("[FACE] extracted objectName={}", objectName);
+                            try {
+                                adapterInput = minIOService.getFileAsBase64(objectName);
+                            } catch (Exception e) {
+                                log.error("[FACE] MinIO 下载失败 objectName={}", objectName, e);
+                                adapterInput = "";
+                                safeSend(emitter, SseEvent.error(Map.of(
+                                    "code", "FILE_NOT_FOUND",
+                                    "message", "图片文件不存在或无法访问"
+                                )));
+                            }
                         } else {
-                            String url = queryAttachmentUrl(request.getFaceAttachmentId());
-                            String objectName = extractObjectNameFromUrl(url);
-                            adapterInput = minIOService.getFileAsBase64(objectName);
+                            log.warn("[FACE] faceUrl is null or empty, no image to analyze");
+                            adapterInput = "";
                         }
                     }
                     default ->
                             adapterInput = request.getTextContent() != null ? request.getTextContent() : "";
                 }
 
-                // 更新附件的消息ID关联
+                // 更新附件的消息ID关联（关联到用户消息）
                 if (request.getVoiceAttachmentId() != null) {
-                    updateAttachmentMessageId(request.getVoiceAttachmentId(), messageId);
+                    updateAttachmentMessageId(request.getVoiceAttachmentId(), userMsgId);
                 }
                 if (request.getFaceAttachmentId() != null) {
-                    updateAttachmentMessageId(request.getFaceAttachmentId(), messageId);
+                    updateAttachmentMessageId(request.getFaceAttachmentId(), userMsgId);
                 }
 
-                AtomicLong seq = new AtomicLong(0);
-                StringBuilder accText = new StringBuilder();
-                StreamingCallback callback = new StreamingCallback(
-                        chunk -> handleChunk(emitter, finalMessageId, conversationId, contentType, chunk, seq, accText, bufferKey),
-                        result -> {
-                            // 写入 Redis buffer 供 persistWorker 使用
-                            if (result != null) {
-                                String emotionType = result.getEmotion();
-                                Double confidence = result.getConfidence();
-                                Integer riskLevel = mapConfidenceToRisk(confidence);
-                                redisCacheService.putHash(bufferKey, "emotionType", emotionType == null ? "" : emotionType);
-                                redisCacheService.putHash(bufferKey, "confidence", confidence == null ? "" : String.valueOf(confidence));
-                                redisCacheService.putHash(bufferKey, "riskLevel", riskLevel == null ? "" : String.valueOf(riskLevel));
-                                redisCacheService.putHash(bufferKey, "analysisSource", "AI");
-                                redisCacheService.putHash(bufferKey, "status", "done");
-                                redisCacheService.expire(bufferKey, 30, TimeUnit.MINUTES);
+                // 语音/表情模态：先转写，再生成 AI 回复
+                if (contentType == StreamingChatService.CONTENT_TYPE_VOICE) {
+                    // 1. 构建聊天 system prompt
+                    int currentRisk = conversation.getRiskLevel() != null ? conversation.getRiskLevel() : 1;
+                    String roleStyle = roleStyleProvider.render(currentRisk);
+                    String rollingSummary = conversation.getRollingSummary();
+                    String systemPrompt = buildChatSystemPrompt(roleStyle, rollingSummary);
 
-                                Map<String, Object> emoData = new HashMap<>();
-                                emoData.put("messageId", finalMessageId);
-                                emoData.put("emotionType", emotionType);
-                                emoData.put("confidence", confidence);
-                                emoData.put("analysisSource", "AI");
-                                safeSend(emitter, SseEvent.emotion(emoData));
+                    // 2. 先用 QwenAdapter 转写语音
+                    AtomicLong voiceSeq = new AtomicLong(0);
+                    StringBuilder voiceAccText = new StringBuilder();
+                    AtomicReference<String> transcriptionRef = new AtomicReference<>();
+                    AtomicBoolean transcriptionDone = new AtomicBoolean(false);
+                    AtomicBoolean chatDone = new AtomicBoolean(false);
 
-                                Map<String, Object> riskData = new HashMap<>();
-                                riskData.put("messageId", finalMessageId);
-                                riskData.put("riskLevel", riskLevel);
-                                safeSend(emitter, SseEvent.risk(riskData));
-                            }
-                            Map<String, Object> doneData = new HashMap<>();
-                            doneData.put("messageId", finalMessageId);
-                            doneData.put("conversationId", conversationId);
-                            doneData.put("contentType", contentType);
-                            doneData.put("fullText", accText.toString());
-                            doneData.put("emotionType", result == null ? null : result.getEmotion());
-                            doneData.put("riskLevel", result == null ? null : mapConfidenceToRisk(result.getConfidence()));
-                            safeSend(emitter, SseEvent.done(doneData));
-                            persistWorker.persistOnDone(finalMessageId);
-                            try { emitter.complete(); } catch (IllegalStateException ignore) {}
-                        },
-                        error -> handleError(emitter, finalMessageId, error)
-                );
-                streamingChatService.dispatch(token, userId, contentType, adapterInput, callback);
+                    StreamingCallback voiceCallback = new StreamingCallback(
+                            chunk -> {
+                                // 不推送转写过程到前端，静默处理
+                            },
+                            result -> {
+                                // 转写完成，保存情绪和转写文本
+                                if (result != null) {
+                                    String emotionType = result.getEmotion();
+                                    Double confidence = result.getConfidence();
+                                    Integer riskLevel = mapConfidenceToRisk(confidence);
+                                    String voiceText = result.getTranscription();
+                                    transcriptionRef.set(voiceText);
+
+                                    redisCacheService.putHash(bufferKey, "emotionType", emotionType == null ? "" : emotionType);
+                                    redisCacheService.putHash(bufferKey, "confidence", confidence == null ? "" : String.valueOf(confidence));
+                                    redisCacheService.putHash(bufferKey, "riskLevel", riskLevel == null ? "" : String.valueOf(riskLevel));
+                                    redisCacheService.putHash(bufferKey, "analysisSource", "AI");
+                                    redisCacheService.putHash(bufferKey, "voiceText", voiceText != null ? voiceText : "");
+                                    redisCacheService.expire(bufferKey, 30, TimeUnit.MINUTES);
+
+                                    Map<String, Object> emoData = new HashMap<>();
+                                    emoData.put("messageId", finalMessageId);
+                                    emoData.put("emotionType", emotionType);
+                                    emoData.put("confidence", confidence);
+                                    emoData.put("analysisSource", "AI");
+                                    safeSend(emitter, SseEvent.emotion(emoData));
+
+                                    Map<String, Object> riskData = new HashMap<>();
+                                    riskData.put("messageId", finalMessageId);
+                                    riskData.put("riskLevel", riskLevel);
+                                    safeSend(emitter, SseEvent.risk(riskData));
+                                }
+                                transcriptionDone.set(true);
+
+                                // 3. 转写完成后，调用 DeepSeek 生成 AI 回复
+                                String transcription = transcriptionRef.get();
+                                if (transcription != null && !transcription.isEmpty()) {
+                                    AtomicLong chatSeq = new AtomicLong(0);
+                                    StringBuilder chatAccText = new StringBuilder();
+
+                                    StreamingCallback chatCallback = new StreamingCallback(
+                                            chunk -> {
+                                                // 推送 AI 回复 token
+                                                handleChunk(emitter, finalMessageId, conversationId, contentType, chunk, chatSeq, chatAccText, bufferKey);
+                                            },
+                                            result2 -> {
+                                                chatDone.set(true);
+                                                // AI 回复完成，发送 done
+                                                Map<String, Object> doneData = new HashMap<>();
+                                                doneData.put("messageId", finalMessageId);
+                                                doneData.put("conversationId", conversationId);
+                                                doneData.put("contentType", contentType);
+                                                doneData.put("fullText", chatAccText.toString());
+                                                doneData.put("emotionType", result == null ? null : result.getEmotion());
+                                                doneData.put("riskLevel", result == null ? null : mapConfidenceToRisk(result.getConfidence()));
+                                                safeSend(emitter, SseEvent.done(doneData));
+                                                redisCacheService.putHash(bufferKey, "status", "done");
+                                                persistWorker.persistOnDone(finalMessageId);
+                                                try { emitter.complete(); } catch (IllegalStateException ignore) {}
+                                            },
+                                            error -> handleError(emitter, finalMessageId, error)
+                                    );
+                                    deepSeekAdapter.chatStream(systemPrompt, transcription, chatCallback);
+                                } else {
+                                    // 无转写内容，直接结束
+                                    Map<String, Object> doneData = new HashMap<>();
+                                    doneData.put("messageId", finalMessageId);
+                                    doneData.put("conversationId", conversationId);
+                                    doneData.put("contentType", contentType);
+                                    doneData.put("fullText", "");
+                                    doneData.put("emotionType", result == null ? null : result.getEmotion());
+                                    doneData.put("riskLevel", result == null ? null : mapConfidenceToRisk(result.getConfidence()));
+                                    safeSend(emitter, SseEvent.done(doneData));
+                                    redisCacheService.putHash(bufferKey, "status", "done");
+                                    persistWorker.persistOnDone(finalMessageId);
+                                    try { emitter.complete(); } catch (IllegalStateException ignore) {}
+                                }
+                            },
+                            error -> handleError(emitter, finalMessageId, error)
+                    );
+                    qwenAdapter.streamAnalyze(voiceCallback, adapterInput);
+                } else {
+                    // 表情模态：继续使用原有的 dispatch 逻辑
+                    AtomicLong seq = new AtomicLong(0);
+                    StringBuilder accText = new StringBuilder();
+                    StreamingCallback callback = new StreamingCallback(
+                            chunk -> handleChunk(emitter, finalMessageId, conversationId, contentType, chunk, seq, accText, bufferKey),
+                            result -> {
+                                // 写入 Redis buffer 供 persistWorker 使用
+                                if (result != null) {
+                                    String emotionType = result.getEmotion();
+                                    Double confidence = result.getConfidence();
+                                    Integer riskLevel = mapConfidenceToRisk(confidence);
+                                    redisCacheService.putHash(bufferKey, "emotionType", emotionType == null ? "" : emotionType);
+                                    redisCacheService.putHash(bufferKey, "confidence", confidence == null ? "" : String.valueOf(confidence));
+                                    redisCacheService.putHash(bufferKey, "riskLevel", riskLevel == null ? "" : String.valueOf(riskLevel));
+                                    redisCacheService.putHash(bufferKey, "analysisSource", "AI");
+                                    redisCacheService.putHash(bufferKey, "status", "done");
+
+                                    Map<String, Object> emoData = new HashMap<>();
+                                    emoData.put("messageId", finalMessageId);
+                                    emoData.put("emotionType", emotionType);
+                                    emoData.put("confidence", confidence);
+                                    emoData.put("analysisSource", "AI");
+                                    safeSend(emitter, SseEvent.emotion(emoData));
+
+                                    Map<String, Object> riskData = new HashMap<>();
+                                    riskData.put("messageId", finalMessageId);
+                                    riskData.put("riskLevel", riskLevel);
+                                    safeSend(emitter, SseEvent.risk(riskData));
+                                }
+                                Map<String, Object> doneData = new HashMap<>();
+                                doneData.put("messageId", finalMessageId);
+                                doneData.put("conversationId", conversationId);
+                                doneData.put("contentType", contentType);
+                                doneData.put("fullText", accText.toString());
+                                doneData.put("emotionType", result == null ? null : result.getEmotion());
+                                doneData.put("riskLevel", result == null ? null : mapConfidenceToRisk(result.getConfidence()));
+                                safeSend(emitter, SseEvent.done(doneData));
+                                persistWorker.persistOnDone(finalMessageId);
+                                try { emitter.complete(); } catch (IllegalStateException ignore) {}
+                            },
+                            error -> handleError(emitter, finalMessageId, error)
+                    );
+                    streamingChatService.dispatch(token, userId, contentType, adapterInput, callback);
+                }
             }
 
             return emitter;
@@ -712,15 +870,22 @@ public class ConversationServiceImpl implements ConversationService {
 
     /**
      * 从URL中提取对象名称
-     * URL格式: http://localhost:9000/emocare/objectName
+     * URL格式: http://localhost:9000/attachment/image/20260630-091205-1-13.jpg
+     * 返回: image/20260630-091205-1-13.jpg
      */
     private String extractObjectNameFromUrl(String url) {
         if (url == null || url.isEmpty()) return null;
-        String[] parts = url.split("/");
-        if (parts.length > 0) {
-            return parts[parts.length - 1];
+        // 找到桶名后面的部分
+        String bucketName = minIOConfig.getBucket();
+        int bucketIndex = url.indexOf(bucketName);
+        if (bucketIndex == -1) {
+            return url;
         }
-        return url;
+        int objectNameStart = bucketIndex + bucketName.length() + 1;
+        if (objectNameStart >= url.length()) {
+            return null;
+        }
+        return url.substring(objectNameStart);
     }
 
     /**
@@ -772,6 +937,24 @@ public class ConversationServiceImpl implements ConversationService {
         wrapper.eq("message_id", messageId)
                 .eq("is_deleted", 0);
         return attachmentMapper.selectList(wrapper);
+    }
+
+    @Override
+    public Map<Long, List<MessageAttachment>> getAttachmentMapByMessageIds(List<Long> messageIds) {
+        if (messageIds == null || messageIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        QueryWrapper<MessageAttachment> wrapper = new QueryWrapper<>();
+        wrapper.in("message_id", messageIds)
+               .eq("is_deleted", 0);
+        List<MessageAttachment> attachments = attachmentMapper.selectList(wrapper);
+
+        // 按 messageId 分组
+        Map<Long, List<MessageAttachment>> attachmentMap = new HashMap<>();
+        for (MessageAttachment att : attachments) {
+            attachmentMap.computeIfAbsent(att.getMessageId(), k -> new ArrayList<>()).add(att);
+        }
+        return attachmentMap;
     }
 
     @Override

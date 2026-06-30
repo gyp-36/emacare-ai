@@ -77,6 +77,50 @@ public class MinIOService {
     }
 
     /**
+     * 上传文件（按类型分子目录）
+     *
+     * @param inputStream      文件输入流
+     * @param size             文件大小
+     * @param contentType      文件类型
+     * @param originalFilename 原始文件名
+     * @param type             文件类型（image/voice/document）
+     * @param userId           用户ID
+     * @param conversationId   对话ID
+     * @return 文件访问URL
+     */
+    public String uploadFile(InputStream inputStream, long size, String contentType,
+                            String originalFilename, String type, Long userId, Long conversationId) {
+        String extension = getExtension(originalFilename, contentType);
+        String timestamp = java.time.LocalDateTime.now().format(
+            java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
+        String objectName = String.format("attachment/%s/%s-%s-%s%s", type, timestamp,
+            userId != null ? userId : "0",
+            conversationId != null ? conversationId : "0",
+            extension);
+        return uploadFile(objectName, inputStream, size, contentType);
+    }
+
+    /**
+     * 根据文件名或 ContentType 获取文件扩展名
+     */
+    private String getExtension(String originalFilename, String contentType) {
+        if (originalFilename != null && originalFilename.contains(".")) {
+            return originalFilename.substring(originalFilename.lastIndexOf("."));
+        }
+        if (contentType != null) {
+            if (contentType.contains("jpeg") || contentType.contains("jpg")) return ".jpg";
+            if (contentType.contains("png")) return ".png";
+            if (contentType.contains("gif")) return ".gif";
+            if (contentType.contains("webp")) return ".webp";
+            if (contentType.contains("mp3")) return ".mp3";
+            if (contentType.contains("wav")) return ".wav";
+            if (contentType.contains("amr")) return ".amr";
+            if (contentType.contains("ogg")) return ".ogg";
+        }
+        return "";
+    }
+
+    /**
      * 下载文件
      *
      * @param objectName 对象名称
@@ -114,6 +158,21 @@ public class MinIOService {
         } catch (Exception e) {
             log.error("文件转换为Base64失败: {}", objectName, e);
             throw new RuntimeException("文件转换为Base64失败: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 获取文件的原始字节数据
+     *
+     * @param objectName 对象名称
+     * @return 原始字节数组
+     */
+    public byte[] getFileAsBytes(String objectName) {
+        try (InputStream inputStream = downloadFile(objectName)) {
+            return inputStream.readAllBytes();
+        } catch (Exception e) {
+            log.error("文件读取失败: {}", objectName, e);
+            throw new RuntimeException("文件读取失败: " + e.getMessage(), e);
         }
     }
 
@@ -164,7 +223,7 @@ public class MinIOService {
      * @return 文件访问URL
      */
     public String getFileUrl(String objectName) {
-        return String.format("%s/%s/%s", minIOConfig.getEndpoint(), minIOConfig.getBucket(), objectName);
+        return String.format("/%s/%s", minIOConfig.getBucket(), objectName);
     }
 
     /**

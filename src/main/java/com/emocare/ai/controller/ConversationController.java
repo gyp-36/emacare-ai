@@ -12,6 +12,7 @@ import com.emocare.ai.dto.vo.*;
 import com.emocare.ai.entity.Conversation;
 import com.emocare.ai.entity.ConversationMessage;
 import com.emocare.ai.entity.MessageAttachment;
+import com.emocare.ai.enums.FileType;
 import com.emocare.ai.enums.RiskLevel;
 import com.emocare.ai.security.SecurityUtils;
 import com.emocare.ai.service.ConversationService;
@@ -21,7 +22,11 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -158,8 +163,15 @@ public class ConversationController {
         Long userId = SecurityUtils.getCurrentUserId();
         Page<ConversationMessage> messagePage = conversationService.getMessageList(id, userId, page, size);
 
+        // 批量获取消息附件
+        List<Long> messageIds = messagePage.getRecords().stream()
+            .map(ConversationMessage::getId)
+            .collect(Collectors.toList());
+        Map<Long, List<MessageAttachment>> attachmentMap =
+            conversationService.getAttachmentMapByMessageIds(messageIds);
+
         List<ConversationMessageVO> voList = messagePage.getRecords().stream()
-            .map(this::toConversationMessageVO)
+            .map(msg -> toConversationMessageVO(msg, attachmentMap.get(msg.getId())))
             .collect(Collectors.toList());
 
         PageVO<ConversationMessageVO> pageVO = PageVO.of(
@@ -258,7 +270,12 @@ public class ConversationController {
     }
 
     private ConversationMessageVO toConversationMessageVO(ConversationMessage entity) {
+        return toConversationMessageVO(entity, null);
+    }
+
+    private ConversationMessageVO toConversationMessageVO(ConversationMessage entity, List<MessageAttachment> attachments) {
         if (entity == null) return null;
+        Map<String, Object> attachmentsMap = buildAttachmentsMap(attachments);
         return ConversationMessageVO.builder()
             .id(entity.getId())
             .conversationId(entity.getConversationId())
@@ -271,7 +288,37 @@ public class ConversationController {
             .riskLevel(entity.getRiskLevel() != null ? RiskLevel.fromCode(entity.getRiskLevel()) : null)
             .analysisSource(entity.getAnalysisSource())
             .createTime(entity.getCreateTime())
+            .attachments(attachmentsMap.isEmpty() ? null : attachmentsMap)
             .build();
+    }
+
+    /**
+     * 将附件列表转换为前端期望的格式
+     * 格式: { images: ["url1", "url2"], audio: "url" }
+     */
+    private Map<String, Object> buildAttachmentsMap(List<MessageAttachment> attachments) {
+        if (attachments == null || attachments.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<String> images = new ArrayList<>();
+        String audio = null;
+        for (MessageAttachment att : attachments) {
+            if (att.getFileType() == null) continue;
+            FileType fileType = FileType.fromCode(att.getFileType());
+            switch (fileType) {
+                case IMAGE -> images.add(att.getFileUrl());
+                case VOICE -> audio = att.getFileUrl();
+                case DOCUMENT -> { /* 暂不支持，忽略 */ }
+            }
+        }
+        Map<String, Object> map = new HashMap<>();
+        if (!images.isEmpty()) {
+            map.put("images", images);
+        }
+        if (audio != null) {
+            map.put("audio", audio);
+        }
+        return map;
     }
 
     private MessageAttachmentVO toMessageAttachmentVO(MessageAttachment entity) {

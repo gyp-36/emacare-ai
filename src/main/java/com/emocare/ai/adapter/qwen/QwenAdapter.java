@@ -1,5 +1,13 @@
 package com.emocare.ai.adapter.qwen;
 
+import com.alibaba.dashscope.aigc.multimodalconversation.MultiModalConversation;
+import com.alibaba.dashscope.aigc.multimodalconversation.MultiModalConversationParam;
+import com.alibaba.dashscope.aigc.multimodalconversation.MultiModalConversationResult;
+import com.alibaba.dashscope.common.MultiModalMessage;
+import com.alibaba.dashscope.common.Role;
+import com.alibaba.dashscope.exception.ApiException;
+import com.alibaba.dashscope.exception.NoApiKeyException;
+import com.alibaba.dashscope.exception.UploadFileException;
 import com.emocare.ai.adapter.core.EmotionAnalyzer;
 import com.emocare.ai.adapter.core.EmotionResult;
 import com.emocare.ai.adapter.core.StreamChunk;
@@ -8,40 +16,33 @@ import com.emocare.ai.adapter.core.StreamingCallback;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.publisher.Mono;
 
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Qwen 语音情感识别适配器
+ * Qwen 语音识别适配器
  *
- * <p>使用阿里云百炼 DashScope qwen3-omni-flash 模型，接口：
- * <a href="https://dashscope.aliyuncs.com/api/v1/voice/a2t">官方文档</a></p>
+ * <p>使用阿里云百炼 DashScope qwen3-asr-flash 模型：
+ * <a href="https://help.aliyun.com/zh/model-studio/developer-use">官方文档</a></p>
  *
- * 鉴权方式：Bearer Token（复用 ai.dashscope.api-key）
- * 音频格式：RAW PCM 16kHz/16bit/1ch（与原 iFlytek 相同）
+ * 支持 Base64 音频输入，同时返回转写文本和情绪标签
  */
 @Slf4j
 @Component
 public class QwenAdapter implements EmotionAnalyzer {
 
-    private static final String ENDPOINT = "https://dashscope.aliyuncs.com/api/v1/voice/a2t";
-
-    private final WebClient webClient;
     private final String apiKey;
     private final String model;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public QwenAdapter(@Qualifier("aiWebClient") WebClient webClient,
-                       @Value("${ai.dashscope.api-key}") String apiKey,
-                       @Value("${ai.dashscope.voice-model}") String model) {
-        this.webClient = webClient;
+    public QwenAdapter(@Value("${ai.dashscope.api-key}") String apiKey,
+                       @Value("${ai.dashscope.voice-model:qwen3-asr-flash}") String model) {
         this.apiKey = apiKey;
         this.model = model;
     }
@@ -54,9 +55,20 @@ public class QwenAdapter implements EmotionAnalyzer {
     @Override
     public EmotionResult detect(byte[] audioData) {
         if (audioData == null || audioData.length == 0) {
-            return new EmotionResult("平静", 0.3, "音频为空");
+            return new EmotionResult("平静", 0.3, "音频为空", null);
         }
-        return callVoiceEmotion(audioData);
+        return callAsr(audioData);
+    }
+
+    /**
+     * 语音转写 + 情绪分析
+     * qwen3-asr-flash 模型一次调用返回转写文本和情绪标签
+     */
+    public EmotionResult transcribeWithEmotion(byte[] audioData) {
+        if (audioData == null || audioData.length == 0) {
+            return new EmotionResult("平静", 0.3, "音频为空", null);
+        }
+        return callAsr(audioData);
     }
 
     @Override
@@ -69,121 +81,151 @@ public class QwenAdapter implements EmotionAnalyzer {
         byte[] audio = (input instanceof byte[]) ? (byte[]) input : new byte[0];
         log.info("[Qwen] streamAnalyze start, audioBytes={}", audio.length);
 
-        callback.onToken.accept(new StreamChunk(StreamPhase.RAW, "audio_decode", "正在解码音频..."));
-        callback.onToken.accept(new StreamChunk(StreamPhase.RAW, "audio_denoise", "正在降噪处理..."));
-        callback.onToken.accept(new StreamChunk(StreamPhase.RAW, "audio_segment", "正在语音分段..."));
-        callback.onToken.accept(new StreamChunk(StreamPhase.RAW, "voice_detect", "正在检测情感..."));
+        if (audio == null || audio.length == 0) {
+            EmotionResult empty = new EmotionResult("平静", 0.3, "音频为空", null);
+            callback.onComplete.accept(empty);
+            return;
+        }
 
+        callback.onToken.accept(new StreamChunk(StreamPhase.RAW, "transcribe", "正在转写语音..."));
         try {
             long started = System.currentTimeMillis();
-            EmotionResult result = callVoiceEmotion(audio);
+            EmotionResult result = callAsr(audio);
             log.info("[Qwen] ← ok latencyMs={} emotion={}", System.currentTimeMillis() - started, result.getEmotion());
 
-            callback.onToken.accept(new StreamChunk(StreamPhase.RAW, "voice_result", result.getDescription()));
-            callback.onComplete.accept(result);
+            String transcription = result.getTranscription();
+            String emotionText = result.getEmotion() != null ? result.getEmotion() : "平静";
+            String description = String.format("%s — 情绪[%s]",
+                transcription != null ? transcription : "（无转写内容）", emotionText);
+
+            EmotionResult finalResult = new EmotionResult(
+                result.getEmotion(),
+                result.getConfidence(),
+                description,
+                transcription
+            );
+
+            callback.onToken.accept(new StreamChunk(StreamPhase.RAW, "transcribe_done", transcription != null ? transcription : "（无转写内容）"));
+            callback.onToken.accept(new StreamChunk(StreamPhase.RAW, "voice_result", finalResult.getDescription()));
+            callback.onComplete.accept(finalResult);
         } catch (Exception e) {
-            log.error("[Qwen] emotion detect failed", e);
+            log.error("[Qwen] ASR failed", e);
             callback.onError.accept(e);
         }
     }
 
-    private EmotionResult callVoiceEmotion(byte[] audio) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("model", model);
-
-        Map<String, Object> input = new HashMap<>();
-        input.put("audio", Base64.getEncoder().encodeToString(audio));
-        body.put("input", input);
-
-        Map<String, Object> parameters = new HashMap<>();
-        parameters.put("sample_rate", 16000);
-        parameters.put("language", "zh");
-        parameters.put("task", "emotion_detection");
-        body.put("parameters", parameters);
-
+    /**
+     * 调用 qwen3-asr-flash 获取转写文本和情绪
+     * 使用 DashScope MultiModalConversation SDK
+     */
+    private EmotionResult callAsr(byte[] audioData) {
         try {
-            String payloadJson = objectMapper.writeValueAsString(body);
+            MultiModalConversation conv = new MultiModalConversation();
 
-            String responseBody = webClient.post()
-                    .uri(ENDPOINT)
-                    .header("Authorization", "Bearer " + apiKey)
-                    .header("Content-Type", "application/json")
-                    .bodyValue(payloadJson)
-                    .retrieve()
-                    .onStatus(s -> s.isError(), r ->
-                            r.bodyToMono(String.class).flatMap(b ->
-                                    Mono.error(new RuntimeException("Qwen HTTP " + r.statusCode() + " body=" + b))))
-                    .bodyToMono(String.class)
-                    .block();
+            String base64Audio = Base64.getEncoder().encodeToString(audioData);
+            String audioUri = "data:audio/mp3;base64," + base64Audio;
 
-            return parseResponse(responseBody);
+            MultiModalMessage userMessage = MultiModalMessage.builder()
+                    .role(Role.USER.getValue())
+                    .content(Arrays.asList(
+                            Collections.singletonMap("audio", audioUri)))
+                    .build();
+
+            MultiModalConversationParam param = MultiModalConversationParam.builder()
+                    .apiKey(apiKey)
+                    .model(model)
+                    .message(userMessage)
+                    .build();
+
+            MultiModalConversationResult result = conv.call(param);
+
+            log.info("[Qwen] ASR response: {}", result);
+
+            return parseAsrResult(result);
+        } catch (ApiException | NoApiKeyException | UploadFileException e) {
+            log.error("[Qwen] ASR 调用失败: {}", e.getMessage());
+            return new EmotionResult("平静", 0.3, "ASR 调用失败: " + e.getMessage(), null);
         } catch (Exception e) {
-            throw new RuntimeException("Qwen voice emotion detect failed: " + e.getMessage(), e);
-        }
-    }
-
-    private EmotionResult parseResponse(String responseBody) {
-        if (responseBody == null || responseBody.isBlank()) {
-            return new EmotionResult("平静", 0.3, "响应为空");
-        }
-        try {
-            JsonNode root = objectMapper.readTree(responseBody);
-            JsonNode output = root.path("output");
-            JsonNode textNode = output.path("text");
-            if (textNode.isMissingNode() || textNode.isNull()) {
-                return new EmotionResult("平静", 0.3, "未返回结果");
-            }
-            String rawText = textNode.asText("");
-            return parseTextResult(rawText);
-        } catch (RuntimeException re) {
-            throw re;
-        } catch (Exception e) {
-            log.warn("[Qwen] parseResponse failed: {}", responseBody, e);
-            throw new RuntimeException("Qwen response parse failed: " + e.getMessage(), e);
+            log.error("[Qwen] ASR 调用异常: {}", e.getMessage());
+            return new EmotionResult("平静", 0.3, "ASR 调用异常: " + e.getMessage(), null);
         }
     }
 
     /**
-     * 解析 Qwen 返回的 text 字段，映射到情绪分类
+     * 解析 qwen3-asr-flash 返回结果
+     * 返回结构: output.choices[].message.content[].text 和 annotations[].emotion
      */
-    private EmotionResult parseTextResult(String rawText) {
-        if (rawText.isBlank()) {
-            return new EmotionResult("平静", 0.3, "未返回结果");
-        }
+    private EmotionResult parseAsrResult(MultiModalConversationResult result) {
         try {
-            JsonNode node = objectMapper.readTree(rawText);
-            String emotion = node.path("emotion").asText("");
-            double confidence = node.path("confidence").asDouble(0.5);
-            if (!emotion.isEmpty()) {
-                return new EmotionResult(emotion, confidence, rawText);
+            Object outputObj = result.getOutput();
+            if (outputObj == null) {
+                return new EmotionResult("平静", 0.3, "响应为空", null);
             }
-        } catch (Exception ignore) {
+
+            JsonNode outputNode = objectMapper.valueToTree(outputObj);
+            JsonNode choices = outputNode.path("choices");
+            if (choices.isMissingNode() || !choices.isArray() || choices.isEmpty()) {
+                return new EmotionResult("平静", 0.3, "未返回 choices", null);
+            }
+
+            JsonNode message = choices.get(0).path("message");
+            JsonNode content = message.path("content");
+
+            String transcription = null;
+            String emotion = "平静";
+            double confidence = 0.5;
+
+            if (content.isArray()) {
+                for (JsonNode item : content) {
+                    JsonNode textNode = item.path("text");
+                    if (!textNode.isMissingNode() && !textNode.isNull()) {
+                        transcription = textNode.asText();
+                    }
+                }
+            }
+
+            JsonNode annotations = message.path("annotations");
+            if (!annotations.isMissingNode() && annotations.isArray()) {
+                for (JsonNode ann : annotations) {
+                    JsonNode emotionNode = ann.path("emotion");
+                    if (!emotionNode.isMissingNode() && !emotionNode.isNull()) {
+                        emotion = mapEmotionToChinese(emotionNode.asText());
+                    }
+                    JsonNode confidenceNode = ann.path("confidence");
+                    if (!confidenceNode.isMissingNode() && !confidenceNode.isNull()) {
+                        confidence = confidenceNode.asDouble(0.5);
+                    }
+                }
+            }
+
+            if (transcription == null || transcription.isBlank()) {
+                return new EmotionResult(emotion, confidence, "（无转写内容）", null);
+            }
+
+            String description = String.format("%s — 情绪[%s]", transcription, emotion);
+            return new EmotionResult(emotion, confidence, description, transcription);
+
+        } catch (Exception e) {
+            log.warn("[Qwen] parseAsrResult 解析失败: {}", e.getMessage());
+            return new EmotionResult("平静", 0.3, "解析失败", null);
         }
-        String lower = rawText.toLowerCase();
-        if (lower.contains("happy") || lower.contains("开心") || lower.contains("高兴") || lower.contains("愉悦")) {
-            return new EmotionResult("开心", 0.7, rawText);
-        }
-        if (lower.contains("sad") || lower.contains("悲伤") || lower.contains("难过")) {
-            return new EmotionResult("悲伤", 0.7, rawText);
-        }
-        if (lower.contains("angry") || lower.contains("愤怒") || lower.contains("生气")) {
-            return new EmotionResult("愤怒", 0.7, rawText);
-        }
-        if (lower.contains("anxious") || lower.contains("焦虑") || lower.contains("不安")) {
-            return new EmotionResult("焦虑", 0.7, rawText);
-        }
-        if (lower.contains("fear") || lower.contains("恐惧") || lower.contains("害怕")) {
-            return new EmotionResult("恐惧", 0.7, rawText);
-        }
-        if (lower.contains("surprise") || lower.contains("惊讶") || lower.contains("吃惊")) {
-            return new EmotionResult("惊讶", 0.7, rawText);
-        }
-        if (lower.contains("disgust") || lower.contains("厌恶") || lower.contains("反感")) {
-            return new EmotionResult("厌恶", 0.7, rawText);
-        }
-        if (lower.contains("calm") || lower.contains("平静") || lower.contains("淡定")) {
-            return new EmotionResult("平静", 0.7, rawText);
-        }
-        return new EmotionResult("平静", 0.5, rawText);
+    }
+
+    /**
+     * 将英文情绪标签映射为中文
+     */
+    private String mapEmotionToChinese(String emotion) {
+        if (emotion == null) return "平静";
+        return switch (emotion.toLowerCase()) {
+            case "happy", "愉快" -> "开心";
+            case "sad", "悲伤" -> "悲伤";
+            case "angry", "愤怒" -> "愤怒";
+            case "anxious", "焦虑" -> "焦虑";
+            case "fear", "fearful", "恐惧" -> "恐惧";
+            case "surprise", "surprised", "惊讶" -> "惊讶";
+            case "disgust", "disgusted", "厌恶" -> "厌恶";
+            case "neutral", "平静", "calm" -> "平静";
+            default -> "平静";
+        };
     }
 }

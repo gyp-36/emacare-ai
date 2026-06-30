@@ -11,7 +11,7 @@ import com.emocare.ai.dto.response.Result;
 import com.emocare.ai.dto.vo.*;
 import com.emocare.ai.entity.EmotionRecord;
 import com.emocare.ai.entity.MessageAttachment;
-import com.emocare.ai.enums.InputType;
+import com.emocare.ai.enums.FileType;
 import com.emocare.ai.enums.RiskLevel;
 import com.emocare.ai.mapper.EmotionRecordMapper;
 import com.emocare.ai.mapper.MessageAttachmentMapper;
@@ -69,18 +69,21 @@ public class EmotionController {
         Long userId = SecurityUtils.getCurrentUserId();
 
         try {
-            // 上传到 MinIO
+            // 上传到 MinIO（按类型分子目录）
             String fileUrl = minIOService.uploadFile(
                     file.getInputStream(),
                     file.getSize(),
                     file.getContentType(),
-                    file.getOriginalFilename()
+                    file.getOriginalFilename(),
+                    "image",
+                    userId,
+                    conversationId
             );
 
             // 保存附件记录（messageId 暂时为 null，发送时更新）
             MessageAttachment attachment = new MessageAttachment();
             attachment.setUserId(userId);
-            attachment.setFileType(InputType.FACE.getCode());  // 3=表情
+            attachment.setFileType(FileType.IMAGE.getCode());
             attachment.setFileUrl(fileUrl);
             attachment.setFileName(file.getOriginalFilename());
             attachment.setFileSize(file.getSize());
@@ -91,7 +94,7 @@ public class EmotionController {
                     .id(attachment.getId())
                     .messageId(null)
                     .userId(userId)
-                    .fileType(InputType.FACE.getCode())
+                    .fileType(FileType.IMAGE.getCode())
                     .fileUrl(fileUrl)
                     .fileName(file.getOriginalFilename())
                     .fileSize(file.getSize())
@@ -100,6 +103,54 @@ public class EmotionController {
             return Result.success(vo);
         } catch (Exception e) {
             return Result.error("图片上传失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 上传语音音频
+     * 返回附件ID和URL，前端调用发送接口时传入attachmentId
+     */
+    @PostMapping("/upload-voice")
+    public Result<MessageAttachmentVO> uploadVoiceAudio(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam Long conversationId) {
+        Long userId = SecurityUtils.getCurrentUserId();
+
+        try {
+            // 上传到 MinIO（按类型分子目录）
+            String fileUrl = minIOService.uploadFile(
+                    file.getInputStream(),
+                    file.getSize(),
+                    file.getContentType(),
+                    file.getOriginalFilename(),
+                    "voice",
+                    userId,
+                    conversationId
+            );
+
+            // 保存附件记录（messageId 暂时为 null，发送时更新）
+            MessageAttachment attachment = new MessageAttachment();
+            attachment.setUserId(userId);
+            attachment.setFileType(FileType.VOICE.getCode());
+            attachment.setFileUrl(fileUrl);
+            attachment.setFileName(file.getOriginalFilename());
+            attachment.setFileSize(file.getSize());
+            attachment.setCreateTime(java.time.LocalDateTime.now());
+            attachmentMapper.insert(attachment);
+
+            MessageAttachmentVO vo = MessageAttachmentVO.builder()
+                    .id(attachment.getId())
+                    .messageId(null)
+                    .userId(userId)
+                    .fileType(FileType.VOICE.getCode())
+                    .fileUrl(fileUrl)
+                    .fileName(file.getOriginalFilename())
+                    .fileSize(file.getSize())
+                    .build();
+
+            return Result.success(vo);
+        } catch (Exception e) {
+            return Result.error("音频上传失败: " + e.getMessage());
         }
     }
 

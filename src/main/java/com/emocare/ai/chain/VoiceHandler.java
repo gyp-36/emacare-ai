@@ -1,5 +1,6 @@
 package com.emocare.ai.chain;
 
+import com.emocare.ai.adapter.core.EmotionResult;
 import com.emocare.ai.adapter.core.StreamingCallback;
 import com.emocare.ai.adapter.qwen.QwenAdapter;
 import org.springframework.stereotype.Component;
@@ -24,7 +25,11 @@ public class VoiceHandler extends EmotionHandler {
     @Override
     protected void process(EmotionContext context) {
         byte[] audioData = context.getVoiceData();
-        context.setVoiceResult(qwenAdapter.detect(audioData));
+        EmotionResult result = qwenAdapter.transcribeWithEmotion(audioData);
+        context.setVoiceResult(result);
+        if (result.getTranscription() != null && !result.getTranscription().isEmpty()) {
+            context.setVoiceText(result.getTranscription());
+        }
     }
 
     @Override
@@ -40,6 +45,9 @@ public class VoiceHandler extends EmotionHandler {
             chunk -> callback.onToken.accept(chunk),
             result -> {
                 context.setVoiceResult(result);
+                if (result.getTranscription() != null && !result.getTranscription().isEmpty()) {
+                    context.setVoiceText(result.getTranscription());
+                }
                 continueToNext(context, callback);
             },
             error -> callback.onError.accept(error)

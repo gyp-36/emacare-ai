@@ -70,6 +70,11 @@ public interface ConversationService {
     java.util.List<MessageAttachment> getAttachmentList(Long messageId);
 
     /**
+     * 批量获取消息附件（根据消息ID列表）
+     */
+    java.util.Map<Long, java.util.List<MessageAttachment>> getAttachmentMapByMessageIds(java.util.List<Long> messageIds);
+
+    /**
      * 删除单条消息（软删除）
      */
     boolean deleteMessage(Long conversationId, Long messageId, Long userId);
