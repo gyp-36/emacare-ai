@@ -73,18 +73,6 @@
             <audio :src="msg.attachments.audio" controls />
           </div>
 
-          <!-- 情绪识别结果 -->
-          <div v-if="msg.emotionResult" class="emotion-result">
-            <span class="emotion-emoji">{{ emotionEmoji(msg.emotionResult.emotionType) }}</span>
-            <span class="emotion-label">{{ emotionLabel(msg.emotionResult.emotionType) }}</span>
-            <span class="emotion-confidence">{{ ((msg.emotionResult.confidence || 0) * 100).toFixed(0) }}%</span>
-          </div>
-
-          <!-- 指标分析占位提示 -->
-          <div v-else-if="isMetricsPending && msg.type === 'bot'" class="emotion-pending">
-            正在分析情绪指标…
-          </div>
-
           <div class="message-time">{{ formatTime(msg.createdAt) }}</div>
 
           <!-- 常驻操作条 - 右下角 -->
@@ -189,27 +177,6 @@ const previewImage = (url) => {
   previewImageUrl.value = url
   imagePreviewVisible.value = true
 }
-
-// 情绪编码 -> 中文标签/emoji 兜底映射
-const EMOTION_META = {
-  happy:    { label: '开心',   emoji: '😊' },
-  joy:      { label: '愉悦',   emoji: '😄' },
-  sad:      { label: '悲伤',   emoji: '😢' },
-  anger:    { label: '愤怒',   emoji: '😠' },
-  angry:    { label: '愤怒',   emoji: '😠' },
-  anxious:  { label: '焦虑',   emoji: '😰' },
-  anxiety:  { label: '焦虑',   emoji: '😰' },
-  fear:     { label: '恐惧',   emoji: '😨' },
-  calm:     { label: '平静',   emoji: '😌' },
-  neutral:  { label: '平静',   emoji: '😐' },
-  surprise: { label: '惊讶',   emoji: '😮' },
-  surprised:{ label: '惊讶',   emoji: '😮' },
-  disgust:  { label: '厌恶',   emoji: '🤢' },
-  disgusted:{ label: '厌恶',   emoji: '🤢' },
-  fearful:  { label: '恐惧',   emoji: '😨' }
-}
-const emotionLabel = (key) => EMOTION_META[key]?.label || key || '未知'
-const emotionEmoji = (key) => EMOTION_META[key]?.emoji || '🌿'
 
 // 快捷开始
 const handleQuickStart = (text) => {

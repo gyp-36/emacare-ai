@@ -9,7 +9,8 @@ function normalizeMessage(msg) {
     ...msg,
     type: msg.role === 2 ? 'bot' : 'user',
     content: msg.textContent || msg.content || '',
-    createdAt: msg.createTime || msg.createdAt
+    createdAt: msg.createTime || msg.createdAt,
+    attachments: msg.attachments || null
   }
 }
 
@@ -161,6 +162,7 @@ export const useConversationStore = defineStore('conversation', {
         emotionConfidence = null,
         riskLevel = null,
         voiceData = null,
+        voiceAttachmentId = null,
         faceAttachmentId = null,
         faceData = null
       } = payload
@@ -208,6 +210,7 @@ export const useConversationStore = defineStore('conversation', {
         contentType,
         textContent,
         voiceData,
+        voiceAttachmentId,
         faceAttachmentId,
         faceData,
         emotionType,
@@ -228,16 +231,6 @@ export const useConversationStore = defineStore('conversation', {
           const token = data?.token || ''
           if (!token) return
           this.messages[msgIndex].content += token
-        },
-        onEmotion: (data) => {
-          updateAi({
-            emotionResult: {
-              emotionType: data?.emotionType,
-              confidence: data?.confidence,
-              analysisSource: data?.analysisSource
-            }
-          })
-          this.metricsPending = false
         },
         onRisk: (data) => {
           updateAi({ riskLevel: data?.riskLevel })
@@ -408,13 +401,6 @@ export const useConversationStore = defineStore('conversation', {
         },
         onChunk: (data) => {
           if (data?.token) this.messages[idx].content += data.token
-        },
-        onEmotion: (data) => {
-          this.messages[idx].emotionResult = {
-            emotionType: data?.emotionType,
-            confidence: data?.confidence,
-            analysisSource: data?.analysisSource
-          }
         },
         onRisk: (data) => {
           this.messages[idx].riskLevel = data?.riskLevel

@@ -1,20 +1,7 @@
 <template>
   <div class="text-input">
     <!-- 附件预览（输入选项上方） -->
-    <div v-if="imageList.length || audioUrl" class="attachments-preview">
-      <!-- 图片预览 -->
-      <div v-if="imageList.length" class="image-preview">
-        <div v-for="(img, index) in imageList" :key="index" class="image-item">
-          <img :src="img.url" :alt="img.name" />
-          <el-button link class="remove-btn" @click="removeImage(index)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </el-button>
-        </div>
-      </div>
-
+    <div v-if="audioUrl" class="attachments-preview">
       <!-- 语音预览 -->
       <div v-if="audioUrl" class="audio-preview">
         <div class="audio-player">
@@ -49,29 +36,6 @@
     <div class="attachment-toolbar">
       <!-- 左侧三个按钮 -->
       <div class="toolbar-left">
-        <!-- 图片上传 -->
-        <el-upload
-          ref="imageUploadRef"
-          :auto-upload="false"
-          :limit="3"
-          accept="image/*"
-          multiple
-          :on-change="handleImageChange"
-          :on-remove="handleImageRemove"
-          :show-file-list="false"
-        >
-          <el-tooltip content="添加图片">
-            <el-button text class="toolbar-btn toolbar-btn-image">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                <circle cx="8.5" cy="8.5" r="1.5" />
-                <polyline points="21 15 16 10 5 21" />
-              </svg>
-              <span v-if="imageList.length" class="badge">{{ imageList.length }}</span>
-            </el-button>
-          </el-tooltip>
-        </el-upload>
-
         <!-- 表情选择 -->
         <el-popover
           placement="top"
@@ -181,10 +145,8 @@ const props = defineProps({
 const emit = defineEmits(['send'])
 
 const inputText = ref('')
-const imageList = ref([])
 const audioFile = ref(null)
 const audioUrl = ref('')
-const imageUploadRef = ref()
 const audioUploadRef = ref()
 const textareaRef = ref()
 const emojiPage = ref(0)
@@ -239,33 +201,8 @@ const quickReplies = [
 ]
 
 const canSend = computed(() => {
-  return inputText.value.trim() || imageList.value.length > 0 || audioFile.value
+  return inputText.value.trim()
 })
-
-const handleImageChange = (uploadFile, uploadFiles) => {
-  imageList.value = uploadFiles.map(f => ({
-    url: URL.createObjectURL(f.raw),
-    name: f.name,
-    file: f.raw
-  }))
-}
-
-const handleImageRemove = (file, fileList) => {
-  imageList.value = fileList.map(f => ({
-    url: URL.createObjectURL(f.raw),
-    name: f.name,
-    file: f.raw
-  }))
-}
-
-const removeImage = (index) => {
-  imageList.value.splice(index, 1)
-  if (imageUploadRef.value) {
-    const uploadFiles = imageUploadRef.value.uploadFiles || []
-    uploadFiles.splice(index, 1)
-    imageUploadRef.value.uploadFiles = uploadFiles
-  }
-}
 
 const handleAudioChange = (uploadFile) => {
   audioFile.value = uploadFile.raw
@@ -300,22 +237,11 @@ const handleSend = () => {
   if (!canSend.value || props.sending) return
 
   emit('send', {
-    content: inputText.value.trim(),
-    images: imageList.value.map(img => img.file),
-    audio: audioFile.value
+    content: inputText.value.trim()
   })
 
   // 清空输入
   inputText.value = ''
-  imageList.value = []
-  audioFile.value = null
-  audioUrl.value = ''
-  if (imageUploadRef.value) {
-    imageUploadRef.value.clearFiles()
-  }
-  if (audioUploadRef.value) {
-    audioUploadRef.value.clearFiles()
-  }
 }
 </script>
 
@@ -331,47 +257,6 @@ const handleSend = () => {
   flex-direction: column;
   gap: 8px;
   margin-bottom: 12px;
-}
-
-.image-preview {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.image-item {
-  position: relative;
-  width: 72px;
-  height: 72px;
-  border-radius: 8px;
-  overflow: hidden;
-  border: 2px solid var(--color-border);
-}
-
-.image-item img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.image-item .remove-btn {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 24px;
-  height: 24px;
-  background: rgba(0, 0, 0, 0.5);
-  color: white;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-
-.image-item:hover .remove-btn {
-  opacity: 1;
 }
 
 .audio-preview {
@@ -480,15 +365,6 @@ const handleSend = () => {
   transition: all 0.15s ease;
 }
 
-.toolbar-btn-image {
-  background-color: rgba(107, 155, 122, 0.1);
-  color: #6B9B7A;
-}
-
-.toolbar-btn-image:hover {
-  background-color: rgba(107, 155, 122, 0.2);
-}
-
 .toolbar-btn-emoji {
   background-color: rgba(232, 168, 124, 0.1);
   color: #E8A87C;
@@ -510,23 +386,6 @@ const handleSend = () => {
 .emoji-icon {
   font-size: 22px;
   line-height: 1;
-}
-
-.badge {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  min-width: 16px;
-  height: 16px;
-  background-color: var(--color-accent);
-  color: white;
-  font-size: 10px;
-  font-weight: 600;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 4px;
 }
 
 .send-btn {

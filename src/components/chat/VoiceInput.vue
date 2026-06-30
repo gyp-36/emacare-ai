@@ -49,7 +49,7 @@
         </el-button>
         <audio ref="audioRef" :src="audioUrl" @ended="isPlaying = false" />
         <div class="preview-text">
-          <span class="preview-title">录音 {{ formatTime(audioDuration) }}</span>
+          <span class="preview-title">{{ audioLabel }} {{ formatTime(audioDuration) }}</span>
         </div>
       </div>
       <div class="preview-controls">
@@ -60,6 +60,14 @@
 
     <!-- 初始状态 -->
     <div v-else class="idle-area">
+      <el-button @click="triggerUpload" class="upload-btn">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" y1="3" x2="12" y2="15" />
+        </svg>
+        上传音频
+      </el-button>
       <el-button type="primary" class="start-record-btn" @click="startRecording">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
@@ -69,6 +77,7 @@
         </svg>
         开始录音
       </el-button>
+      <input ref="fileInputRef" type="file" accept="audio/*" style="display:none" @change="handleFileChange">
     </div>
   </div>
 </template>
@@ -94,6 +103,8 @@ const audioRef = ref(null)
 const isPlaying = ref(false)
 const waveHeights = ref(Array(16).fill(20))
 const transcriptText = ref('')
+const audioLabel = ref('录音')  // '录音' | '上传音频'
+const fileInputRef = ref(null)
 let mediaRecorder = null
 let recordingInterval = null
 let audioChunks = []
@@ -134,6 +145,7 @@ const startRecording = async () => {
     mediaRecorder.onstop = () => {
       audioBlob.value = new Blob(audioChunks, { type: 'audio/webm' })
       audioUrl.value = URL.createObjectURL(audioBlob.value)
+      audioLabel.value = '录音'
       const audio = new Audio(audioUrl.value)
       audio.onloadedmetadata = () => {
         audioDuration.value = Math.floor(audio.duration) || 0
@@ -180,6 +192,26 @@ const cancelRecording = () => {
 const discardRecording = () => {
   audioBlob.value = null
   audioDuration.value = 0
+  audioLabel.value = '录音'
+}
+
+const triggerUpload = () => {
+  fileInputRef.value?.click()
+}
+
+const handleFileChange = (e) => {
+  const file = e.target.files?.[0]
+  if (!file) return
+  audioBlob.value = file
+  audioLabel.value = '上传音频'
+  audioUrl.value = URL.createObjectURL(file)
+  audioDuration.value = 0
+  const audio = new Audio(audioUrl.value)
+  audio.onloadedmetadata = () => {
+    audioDuration.value = Math.floor(audio.duration) || 0
+  }
+  // reset file input so same file can be selected again
+  e.target.value = ''
 }
 
 const handleSend = () => {
@@ -334,6 +366,14 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.upload-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  color: var(--color-text-secondary);
 }
 
 .start-record-btn {

@@ -26,6 +26,10 @@ export default defineConfig({
       '/report': {
         target: 'http://localhost:8080',
         changeOrigin: true
+      },
+      '/emocare': {
+        target: 'http://localhost:9000',
+        changeOrigin: true
       }
     }
   }

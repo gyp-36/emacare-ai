@@ -67,6 +67,33 @@ export async function uploadFaceImage(file, conversationId) {
 }
 
 /**
+ * 上传语音音频到 MinIO
+ * @param {File|Blob} file 音频文件
+ * @param {number|string} conversationId 会话 ID
+ * @returns {Promise<{id, fileUrl, fileName, fileSize}>}
+ */
+export async function uploadVoiceAudio(file, conversationId) {
+  const token = localStorage.getItem('token') || ''
+  const formData = new FormData()
+  formData.append('file', file)
+  formData.append('conversationId', conversationId)
+
+  const response = await fetch(`/emotion/upload-voice?conversationId=${conversationId}`, {
+    method: 'POST',
+    headers: {
+      ...(token ? { satoken: token } : {})
+    },
+    body: formData
+  })
+
+  const result = await response.json()
+  if (result.code === 200) {
+    return result.data
+  }
+  throw new Error(result.message || '上传失败')
+}
+
+/**
  * 流式发送消息（SSE，三模态统一）
  * 事件序列: start → chunk(s) → emotion → risk → done | error
  *

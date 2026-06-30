@@ -76,7 +76,7 @@
 import { ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useConversationStore } from '@/stores/conversation'
-import { uploadFaceImage } from '@/api/conversation'
+import { uploadFaceImage, uploadVoiceAudio } from '@/api/conversation'
 import ConversationSidebar from '@/components/chat/ConversationSidebar.vue'
 import ChatPanel from '@/components/chat/ChatPanel.vue'
 
@@ -121,10 +121,30 @@ const handleSend = async (data) => {
   sending.value = true
   try {
     if (data.type === 'voice') {
-      const voiceData = data.blob ? await blobToBase64(data.blob) : null
+      let voiceAttachmentId = null
+      let voiceData = null
+      if (data.blob) {
+        try {
+          const convId = conversationStore.currentConversation?.id
+          if (convId) {
+            try {
+              voiceData = await audioToWavBase64(data.blob)
+              console.log('[WAV] 转换成功, 长度=', voiceData.length)
+            } catch (e) {
+              console.error('[WAV] 转换失败:', e)
+              voiceData = await blobToBase64(data.blob)
+            }
+            const uploadResult = await uploadVoiceAudio(data.blob, convId)
+            voiceAttachmentId = uploadResult?.id
+          }
+        } catch (e) {
+          console.error('语音上传失败:', e)
+        }
+      }
       await conversationStore.sendMessage({
         contentType: 2,
         textContent: data.transcript || '',
+        voiceAttachmentId,
         voiceData,
         role: 1,
         attachments: data.blob ? { audio: URL.createObjectURL(data.blob) } : {}
@@ -174,6 +194,91 @@ const handleSend = async (data) => {
     }
   } finally {
     sending.value = false
+  }
+}
+
+// 将 webm/opus Blob 转换为 WAV PCM 16kHz Base64（供 AI 语音分析）
+const audioToWavBase64 = async (blob) => {
+  const arrayBuffer = await blob.arrayBuffer()
+  const audioContext = new AudioContext()
+  let audioBuffer
+  try {
+    audioBuffer = await audioContext.decodeAudioData(arrayBuffer)
+  } finally {
+    await audioContext.close()
+  }
+
+  const targetSampleRate = 16000
+  let pcmBuffer
+  if (audioBuffer.sampleRate === targetSampleRate && audioBuffer.numberOfChannels === 1) {
+    pcmBuffer = audioBuffer
+  } else {
+    // 重采样到 16kHz mono
+    const offlineCtx = new OfflineAudioContext(
+      1,
+      Math.ceil(audioBuffer.duration * targetSampleRate),
+      targetSampleRate
+    )
+    const source = offlineCtx.createBufferSource()
+    source.buffer = audioBuffer
+    source.connect(offlineCtx.destination)
+    pcmBuffer = await offlineCtx.startRendering()
+    // OfflineAudioContext 无需手动 close，会自动关闭
+  }
+
+  // 验证 WAV 数据是否有效
+  const wavBase64 = encodeWavBase64(pcmBuffer)
+  console.log('[WAV] samples=' + pcmBuffer.length + ', sampleRate=' + pcmBuffer.sampleRate + ', base64长度=' + wavBase64.length)
+  return wavBase64
+}
+
+// AudioBuffer -> WAV PCM 16kHz Base64（无 data URI 前缀）
+const encodeWavBase64 = (audioBuffer) => {
+  const numChannels = 1
+  const sampleRate = audioBuffer.sampleRate
+  const bitDepth = 16
+  const samples = audioBuffer.length
+  const dataSize = samples * numChannels * (bitDepth / 8)
+  const buffer = new ArrayBuffer(44 + dataSize)
+  const view = new DataView(buffer)
+
+  // RIFF header
+  writeString(view, 0, 'RIFF')
+  view.setUint32(4, 36 + dataSize, true)
+  writeString(view, 8, 'WAVE')
+  // fmt chunk
+  writeString(view, 12, 'fmt ')
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true)
+  view.setUint16(22, numChannels, true)
+  view.setUint32(24, sampleRate, true)
+  view.setUint32(28, sampleRate * numChannels * (bitDepth / 8), true)
+  view.setUint16(32, numChannels * (bitDepth / 8), true)
+  view.setUint16(34, bitDepth, true)
+  // data chunk
+  writeString(view, 36, 'data')
+  view.setUint32(40, dataSize, true)
+  // PCM data: 取左声道或单声道
+  const offset = 44
+  const channelData = audioBuffer.numberOfChannels > 1
+    ? audioBuffer.getChannelData(0)
+    : audioBuffer.getChannelData(0)
+  for (let i = 0; i < samples; i++) {
+    const s = Math.max(-1, Math.min(1, channelData[i]))
+    view.setInt16(offset + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true)
+  }
+
+  const bytes = new Uint8Array(buffer)
+  let binary = ''
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i])
+  }
+  return btoa(binary)
+}
+
+const writeString = (view, offset, string) => {
+  for (let i = 0; i < string.length; i++) {
+    view.setUint8(offset + i, string.charCodeAt(i))
   }
 }
 
