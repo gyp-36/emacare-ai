@@ -9,10 +9,10 @@
     </div>
 
     <!-- 识别结果 -->
-    <div v-else-if="capturedImage && emotionResult" class="result-area">
+    <div v-else-if="capturedImage" class="result-area">
       <div class="result-preview">
         <img :src="capturedImage" alt="表情图片" class="preview-img" />
-        <div class="emotion-overlay">
+        <div v-if="emotionResult" class="emotion-overlay">
           <span class="emotion-emoji">{{ emotionResult.emoji }}</span>
           <span class="emotion-label">{{ emotionResult.label }}</span>
         </div>
@@ -156,19 +156,7 @@ const analyzeExpression = async () => {
   emotionResult.value = null
 
   try {
-    await new Promise(resolve => setTimeout(resolve, 1500))
-
-    const results = [
-      { emoji: '😐', label: '平静',   confidence: 0.92 },
-      { emoji: '😊', label: '开心',   confidence: 0.91 },
-      { emoji: '😮', label: '惊讶',   confidence: 0.86 },
-      { emoji: '😠', label: '生气',   confidence: 0.88 },
-      { emoji: '😢', label: '悲伤',   confidence: 0.87 },
-      { emoji: '🤢', label: '厌恶',   confidence: 0.84 },
-      { emoji: '😨', label: '害怕',   confidence: 0.85 }
-    ]
-    emotionResult.value = results[Math.floor(Math.random() * results.length)]
-    emit('analyze', emotionResult.value)
+    // 前端不模拟分析，等待后端 QwenVL 分析
   } catch (error) {
     console.error('表情分析失败:', error)
     ElMessage.error('表情分析失败，请重试')
