@@ -67,6 +67,7 @@ public class MessagePersistWorker {
             String userIdStr = str(buffer.get("userId"));
             String contentTypeStr = str(buffer.get("contentType"));
             String voiceTextFromRedis = str(buffer.get("voiceText"));
+            String userMsgIdStr = str(buffer.get("userMsgId"));
 
             ConversationMessage update = new ConversationMessage();
             update.setId(messageId);
@@ -86,7 +87,29 @@ public class MessagePersistWorker {
             }
             update.setAnalysisSource(analysisSource);
             messageMapper.updateById(update);
-            log.info("messageId={} 消息字段已更新：emotion={}, risk={}", messageId, emotionType, riskLevelStr);
+            log.info("messageId={} AI回复字段已更新：emotion={}, risk={}", messageId, emotionType, riskLevelStr);
+
+            // 同步回填用户消息的 textContent（语音转写 / 图片情绪标记）
+            if (userMsgIdStr != null) {
+                String userTextContent = null;
+                if ("2".equals(contentTypeStr)) {
+                    userTextContent = voiceTextFromRedis;
+                } else if ("3".equals(contentTypeStr)) {
+                    if (emotionType != null && !emotionType.isEmpty()) {
+                        String conf = confidenceStr != null ? confidenceStr : "0";
+                        userTextContent = "[图片情绪：" + emotionType + "，置信度 " + conf + "]";
+                    } else {
+                        userTextContent = "[图片消息]";
+                    }
+                }
+                if (userTextContent != null && !userTextContent.isEmpty()) {
+                    ConversationMessage userMsgUpdate = new ConversationMessage();
+                    userMsgUpdate.setId(Long.parseLong(userMsgIdStr));
+                    userMsgUpdate.setTextContent(userTextContent);
+                    messageMapper.updateById(userMsgUpdate);
+                    log.info("userMsgId={} 用户消息textContent已回填", userMsgIdStr);
+                }
+            }
 
             if (conversationIdStr != null) {
                 try {

@@ -311,6 +311,9 @@ public class ConversationServiceImpl implements ConversationService {
             initFields.put("conversationId", String.valueOf(conversationId));
             initFields.put("contentType", String.valueOf(contentType));
             initFields.put("userId", String.valueOf(userId));
+            if (userMsgId != null) {
+                initFields.put("userMsgId", String.valueOf(userMsgId));
+            }
             redisCacheService.putAllHash(bufferKey, initFields);
             redisCacheService.expire(bufferKey, 30, TimeUnit.MINUTES);
 
