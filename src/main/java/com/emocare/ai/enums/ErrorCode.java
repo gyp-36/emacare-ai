@@ -88,11 +88,6 @@ public enum ErrorCode {
     REPORT_PERIOD_INVALID(6004, "无效的报告周期"),
     REPORT_ACCESS_DENIED(6005, "无权限访问该报告"),
 
-    // ========== 知识库相关错误 (70xx) ==========
-    KNOWLEDGE_NOT_FOUND(7001, "知识不存在"),
-    KNOWLEDGE_CATEGORY_INVALID(7002, "无效的知识分类"),
-    KNOWLEDGE_KEYWORD_EMPTY(7003, "关键词为空"),
-
     // ========== MinIO相关错误 (80xx) ==========
     MINIO_UPLOAD_FAILED(8001, "文件上传失败"),
     MINIO_DOWNLOAD_FAILED(8002, "文件下载失败"),

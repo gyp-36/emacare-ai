@@ -31,7 +31,6 @@ public final class RedisKeys {
     public static final String USER_API_RATE_LIMIT = "ratelimit:user:%d:api:%s";
     public static final String DISTRIBUTED_LOCK = "lock:%s";
     public static final String USER_LOCK = "lock:user:%d:%s";
-    public static final String KNOWLEDGE_CACHE = "cache:knowledge:%d";
     public static final String EMOTION_RECORD = "emotion:user:%d:record:%d";
     public static final String EMOTION_ANALYSIS = "emotion:analysis:user:%d:conv:%d";
     public static final String CONVERSATION_HISTORY = "conversation:history:%d";
