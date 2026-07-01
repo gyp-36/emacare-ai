@@ -115,7 +115,7 @@ COMMENT ON COLUMN ec_conversation_message.text_content IS '文本内容';
 COMMENT ON COLUMN ec_conversation_message.emotion_type IS '情绪类型：happy=开心，sad=悲伤，anxious=焦虑，fear=恐惧，angry=愤怒，neutral=中性';
 COMMENT ON COLUMN ec_conversation_message.emotion_confidence IS '情绪置信度（0.0000-1.0000）';
 COMMENT ON COLUMN ec_conversation_message.risk_level IS '风险等级：1=低风险，2=中风险，3=高风险，4=极高风险';
-COMMENT ON COLUMN ec_conversation_message.analysis_source IS '分析来源：KNOWLEDGE=知识库，AI=AI分析';
+COMMENT ON COLUMN ec_conversation_message.analysis_source IS '分析来源：AI=AI分析';
 COMMENT ON COLUMN ec_conversation_message.create_time IS '创建时间';
 COMMENT ON COLUMN ec_conversation_message.is_deleted IS '删除标志：0=未删除，1=已删除';
 
@@ -239,29 +239,6 @@ COMMENT ON COLUMN ec_report.create_time IS '创建时间';
 COMMENT ON COLUMN ec_report.update_time IS '更新时间';
 COMMENT ON COLUMN ec_report.is_deleted IS '删除标志：0=未删除，1=已删除';
 
--- 10. 心理学知识库表（PGVector）
-CREATE TABLE IF NOT EXISTS ec_psychology_knowledge (
-    id BIGSERIAL PRIMARY KEY,
-    category SMALLINT NOT NULL,
-    title VARCHAR(200) NOT NULL,
-    content TEXT NOT NULL,
-    embedding VECTOR(1536),
-    metadata JSONB,
-    create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    is_deleted SMALLINT DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS idx_ec_psychology_knowledge_category ON ec_psychology_knowledge(category);
-
-COMMENT ON COLUMN ec_psychology_knowledge.id IS '知识ID，主键自增';
-COMMENT ON COLUMN ec_psychology_knowledge.category IS '知识类别：1=情绪管理，2=压力应对，3=人际关系，4=自我成长，5=睡眠管理，6=危机干预';
-COMMENT ON COLUMN ec_psychology_knowledge.title IS '知识标题';
-COMMENT ON COLUMN ec_psychology_knowledge.content IS '知识内容（正文）';
-COMMENT ON COLUMN ec_psychology_knowledge.embedding IS '向量嵌入（用于语义检索，1536维）';
-COMMENT ON COLUMN ec_psychology_knowledge.metadata IS '元数据（包含来源、标签、适用场景等信息）';
-COMMENT ON COLUMN ec_psychology_knowledge.create_time IS '创建时间';
-COMMENT ON COLUMN ec_psychology_knowledge.update_time IS '更新时间';
-COMMENT ON COLUMN ec_psychology_knowledge.is_deleted IS '删除标志：0=未删除，1=已删除';
 
 -- =====================================================
 -- 枚举值汇总
@@ -273,12 +250,11 @@ COMMENT ON COLUMN ec_psychology_knowledge.is_deleted IS '删除标志：0=未删
 -- input_type: 1=文本，2=语音，3=面部
 -- risk_level: 1=低风险，2=中风险，3=高风险，4=极高风险
 -- emotion_type: happy=开心，sad=悲伤，anxious=焦虑，fear=恐惧，angry=愤怒，neutral=中性
--- analysis_source: KNOWLEDGE=知识库，AI=AI分析
+-- analysis_source: AI=AI分析
 -- type(模板): 1=疏导模板，2=危机干预模板
 -- type(疏导记录): 1=文本疏导，2=语音疏导，3=混合疏导
 -- type(报告): 1=日报，2=周报，3=月报，4=年度报告
 -- rating: 1=非常不满意，2=不满意，3=一般，4=满意，5=非常满意
--- category: 1=情绪管理，2=压力应对，3=人际关系，4=自我成长，5=睡眠管理，6=危机干预
 
 -- 初始化示例数据
 INSERT INTO ec_comfort_template (type, emotion_type, risk_level, title, content, tags) VALUES
