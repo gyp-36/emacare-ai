@@ -16,17 +16,11 @@ public abstract class ComfortGenerator {
     protected String advice;
 
     /**
-     * 知识库内容（知识库命中时使用）
-     */
-    protected String knowledgeContent;
-
-    /**
      * 模板方法：固定算法骨架
      */
     public final void generate() {
         String template = fetchTemplate();
-        String ragContext = searchRAG();
-        String enhanced = enhanceWithAI(template, ragContext);
+        String enhanced = enhanceWithAI(template);
         formatOutput(enhanced);
     }
 
@@ -36,14 +30,9 @@ public abstract class ComfortGenerator {
     protected abstract String fetchTemplate();
 
     /**
-     * RAG 知识检索（抽象方法）
-     */
-    protected abstract String searchRAG();
-
-    /**
      * AI 润色增强（抽象方法）
      */
-    protected abstract String enhanceWithAI(String template, String ragContext);
+    protected abstract String enhanceWithAI(String template);
 
     /**
      * 格式化输出（抽象方法）

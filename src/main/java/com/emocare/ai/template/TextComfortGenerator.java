@@ -2,7 +2,6 @@ package com.emocare.ai.template;
 
 import com.emocare.ai.adapter.deepseek.DeepSeekAdapter;
 import com.emocare.ai.mapper.ComfortTemplateMapper;
-import com.emocare.ai.service.KnowledgeService;
 import org.springframework.stereotype.Component;
 
 /**
@@ -12,14 +11,11 @@ import org.springframework.stereotype.Component;
 public class TextComfortGenerator extends ComfortGenerator {
 
     private final ComfortTemplateMapper templateMapper;
-    private final KnowledgeService knowledgeService;
     private final DeepSeekAdapter deepSeekAdapter;
 
     public TextComfortGenerator(ComfortTemplateMapper templateMapper,
-                                KnowledgeService knowledgeService,
                                 DeepSeekAdapter deepSeekAdapter) {
         this.templateMapper = templateMapper;
-        this.knowledgeService = knowledgeService;
         this.deepSeekAdapter = deepSeekAdapter;
     }
 
@@ -31,18 +27,7 @@ public class TextComfortGenerator extends ComfortGenerator {
     }
 
     @Override
-    protected String searchRAG() {
-        String query = String.format("%s %s", emotion, riskLevel.getDescription());
-        return knowledgeService.search(query);
-    }
-
-    @Override
-    protected String enhanceWithAI(String template, String ragContext) {
-        // 如果知识库已命中，直接使用知识库内容
-        if (knowledgeContent != null && !knowledgeContent.isEmpty()) {
-            return "情绪共情：\n" + knowledgeContent + "\n\n调节建议：\n" + advice;
-        }
-
+    protected String enhanceWithAI(String template) {
         String prompt = """
             你是一位资深心理疏导师，擅长用温暖、专业的方式帮助用户理解和调节情绪。
 
